@@ -4133,15 +4133,57 @@
         window.isOutroFrameName = function(name) {
             const raw = String(name || '').trim().replace(/\s*\(kopya[^)]*\)\s*$/i, '').trim();
             if (!raw) return false;
-            return /^outro$/i.test(raw) || /[\s_-]+outro$/i.test(raw) || /^outro[\s_-]+/i.test(raw);
+            return /^(?:outro|packshot)$/i.test(raw)
+                || /[\s_/\-\(\[]+(?:outro|packshot)[\)\]]*$/i.test(raw)
+                || /^(?:outro|packshot)[\s_/\-\(\[]+/i.test(raw)
+                || /(?:outro|packshot)$/i.test(raw);
         };
 
         window.getOutroTargetStem = function(outroName) {
             const raw = String(outroName || '').trim().replace(/\s*\(kopya[^)]*\)\s*$/i, '').trim();
-            if (!raw || /^outro$/i.test(raw)) return '';
-            if (/[\s_-]+outro$/i.test(raw)) return raw.replace(/[\s_-]+outro$/i, '').trim();
-            if (/^outro[\s_-]+/i.test(raw)) return raw.replace(/^outro[\s_-]+/i, '').trim();
+            if (!raw || /^(?:outro|packshot)$/i.test(raw)) return '';
+            if (/[\s_/\-\(\[]+(?:outro|packshot)[\)\]]*$/i.test(raw)) return raw.replace(/[\s_/\-\(\[]+(?:outro|packshot)[\)\]]*$/i, '').trim();
+            if (/^(?:outro|packshot)[\s_/\-\(\[]+/i.test(raw)) return raw.replace(/^(?:outro|packshot)[\s_/\-\(\[]+/i, '').replace(/[\)\]]+$/g, '').trim();
+            if (/(?:outro|packshot)$/i.test(raw)) return raw.replace(/(?:outro|packshot)$/i, '').trim();
             return raw;
+        };
+
+        window.applyOutroAutoAnimToConfig = function(ac, item, resolved, idx, totalNodes, outroDuration) {
+            if (!ac) return ac;
+            const maxStaggerSpan = Math.min(0.85, Math.max(0.25, outroDuration * 0.28));
+            const autoStaggerStep = totalNodes > 1 ? Math.min(0.14, maxStaggerSpan / (totalNodes - 1)) : 0;
+            const isLogo = Boolean((resolved && resolved.isLogo) || (item && item.category === 'LOGO'));
+            const isBadge = Boolean(item && item.category === 'BADGE' && !item.isPlateLayer);
+            if (item && item.isPlateLayer) {
+                ac.type = 'curtain-left';
+                ac.easingCurve = 'expo-snap';
+                ac.duration = Math.min(0.62, outroDuration * 0.28);
+                ac.emphasisType = 'none';
+                ac.enableShine = false;
+            } else if (isLogo) {
+                ac.type = 'lens-focus-zoom';
+                ac.easingCurve = 'expo-snap';
+                ac.duration = Math.min(0.68, outroDuration * 0.30);
+                ac.emphasisType = 'shine-pulse';
+                ac.enableShine = true;
+            } else if (isBadge) {
+                ac.type = 'drop-squash';
+                ac.easingCurve = 'spring-overshoot';
+                ac.duration = Math.min(0.58, outroDuration * 0.26);
+                ac.emphasisType = 'shine-pulse';
+                ac.enableShine = true;
+            } else {
+                ac.type = 'cinematic-rise';
+                ac.easingCurve = 'expo-snap';
+                ac.duration = Math.min(0.62, outroDuration * 0.27);
+                ac.emphasisType = 'none';
+                ac.enableShine = false;
+            }
+            ac.delay = Number((0.12 + idx * autoStaggerStep).toFixed(2));
+            ac.animationType = ac.type;
+            ac.animDelay = ac.delay;
+            ac.animDuration = ac.duration;
+            return ac;
         };
 
         window.normalizeOutroMatchKey = function(name) {
@@ -4281,8 +4323,6 @@
                 // Outro içindeki tüm öğeleri çıkar
                 const outroNodes = window.extractAnimatableLayerNodes ? window.extractAnimatableLayerNodes(cloneWrap, outroGroupedInputs) : [];
                 const totalNodes = Math.max(1, outroNodes.length);
-                const maxStaggerSpan = Math.min(0.85, Math.max(0.25, outroDuration * 0.28));
-                const autoStaggerStep = totalNodes > 1 ? Math.min(0.14, maxStaggerSpan / (totalNodes - 1)) : 0;
 
                 const resolvedList = outroNodes.map((item, idx) => {
                     const resolved = window.resolveLayerAnimationConfig(item, idx, outroFrameName, outroGroupedInputs, outroCustomLayerAnims);
@@ -4292,38 +4332,7 @@
 
                     // Kullanıcı Outro'yu AE Stüdyosunda özel düzenlemediyse şık ajans Packshot koreografisi uygula
                     if (!savedEntry || !savedEntry._timelineEdited) {
-                        const ac = resolved.animConfig;
-                        const isLogo = resolved.isLogo || item.category === 'LOGO';
-                        const isBadge = item.category === 'BADGE' && !item.isPlateLayer;
-                        if (item.isPlateLayer) {
-                            ac.type = 'wipe-left';
-                            ac.easingCurve = 'expo-out';
-                            ac.duration = Math.min(0.62, outroDuration * 0.28);
-                            ac.emphasisType = 'none';
-                            ac.enableShine = false;
-                        } else if (isLogo) {
-                            ac.type = 'lens-focus-zoom';
-                            ac.easingCurve = 'expo-out';
-                            ac.duration = Math.min(0.68, outroDuration * 0.30);
-                            ac.emphasisType = 'shine-pulse';
-                            ac.enableShine = true;
-                        } else if (isBadge) {
-                            ac.type = 'drop-squash';
-                            ac.easingCurve = 'spring';
-                            ac.duration = Math.min(0.58, outroDuration * 0.26);
-                            ac.emphasisType = 'shine-pulse';
-                            ac.enableShine = true;
-                        } else {
-                            ac.type = 'cinematic-rise';
-                            ac.easingCurve = 'expo-out';
-                            ac.duration = Math.min(0.62, outroDuration * 0.27);
-                            ac.emphasisType = 'none';
-                            ac.enableShine = false;
-                        }
-                        ac.delay = Number((0.12 + idx * autoStaggerStep).toFixed(2));
-                        ac.animationType = ac.type;
-                        ac.animDelay = ac.delay;
-                        ac.animDuration = ac.duration;
+                        window.applyOutroAutoAnimToConfig(resolved.animConfig, item, resolved, idx, totalNodes, outroDuration);
                     }
                     return { item, resolved };
                 });
@@ -5176,7 +5185,8 @@
                 const lName = String(candEl.dataset.layerName || candEl.className || '').trim();
                 const txt = (candEl.innerText || '').trim();
                 const isText = candEl.tagName === 'P' || (txt.length > 0 && candEl.children.length === 0);
-                const isSvg = candEl.tagName === 'svg' || (candEl.children.length === 1 && candEl.querySelector('svg'));
+                const isPureVectorGroup = (candEl.dataset && (candEl.dataset.figmaType === 'GROUP' || candEl.dataset.figmaType === 'COMPONENT' || candEl.dataset.figmaType === 'INSTANCE')) && Boolean(candEl.querySelector('svg')) && !candEl.querySelector('p, [data-group-key]') && cw < wWidth * 0.90 && ch < wHeight * 0.85;
+                const isSvg = candEl.tagName === 'svg' || candEl.tagName === 'SVG' || isPureVectorGroup || (candEl.children.length === 1 && candEl.querySelector('svg'));
                 const hasBox = hasVisualBoxStyle(candEl);
                 const isRecognizedName = /(?:yeni|eski|fiyat|badge|rozet|logo|etiket|konsept|kampanya|taksit|indirim|otel|slogan|banner|zemin|kutu|bar|şerit|serit|buton|button|frame|shape|vector|rect)/i.test(lName);
 
@@ -7414,6 +7424,7 @@
             let fgImagesData = [];
             let validBgImages = [];
             let outroBundle = null;
+            let previewHudBar = null;
 
             function stopPreview() {
                 cancelAnimationFrame(animationId); 
@@ -7421,6 +7432,7 @@
                 if (audioCtx && audioCtx.state !== 'closed') { try { audioCtx.close(); } catch(e){} }
                 if (staticOverlayBmp) { window.releaseCanvasMemory(staticOverlayBmp); staticOverlayBmp = null; }
                 if (outroBundle) { window.releaseOutroSceneBundle(outroBundle); outroBundle = null; }
+                if (previewHudBar && previewHudBar.parentElement) { previewHudBar.remove(); previewHudBar = null; }
                 fgImagesData.forEach(item => { if (item.bmp) window.releaseCanvasMemory(item.bmp); });
                 validBgImages.forEach(b => {
                     if (b.img) window.releaseCanvasMemory(b.img);
@@ -7631,6 +7643,7 @@
                 
                 let targetContainer = card.querySelector('.scale-container') || card; 
                 const existing = targetContainer.querySelector('.preview-overlay-canvas'); if(existing) existing.remove();
+                const existingHud = targetContainer.querySelector('.preview-live-hud-bar'); if(existingHud) existingHud.remove();
                 targetContainer.appendChild(canvas);
                 const ctx = canvas.getContext('2d', { alpha: false });
                 ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
@@ -7692,6 +7705,36 @@
                     }
                 };
 
+                // Kart üzerinde canlı zaman göstergesi ve tek tıkla "⏭ Outro'yu Gör" atlama çubuğu
+                let hudTimeSpan = null;
+                let hudProgressFill = null;
+                try {
+                    previewHudBar = document.createElement('div');
+                    previewHudBar.className = 'preview-live-hud-bar export-exclude absolute bottom-2 left-2 right-2 z-[60] flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-zinc-950/85 backdrop-blur-md border border-white/15 text-white shadow-xl';
+                    previewHudBar.innerHTML = `
+                        <span class="preview-hud-time text-[10px] font-mono font-extrabold text-cyan-300 shrink-0">0.0s / ${totalDuration.toFixed(1)}s</span>
+                        <div class="preview-hud-track flex-1 h-1.5 rounded-full bg-white/20 overflow-hidden cursor-pointer relative" title="Zamanı sarmak için tıklayın">
+                            <div class="preview-hud-fill h-full bg-gradient-to-r from-cyan-400 to-blue-500 rounded-full pointer-events-none" style="width:0%"></div>
+                            ${outroBundle ? `<div class="absolute top-0 bottom-0 right-0 bg-purple-500/75 pointer-events-none" style="width:${Math.min(60, (outroBundle.duration / Math.max(0.1, totalDuration)) * 100).toFixed(1)}%"></div>` : ''}
+                        </div>
+                        ${outroBundle ? `<button type="button" class="preview-jump-outro-btn px-2 py-0.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-[9.5px] font-extrabold shrink-0 transition-colors cursor-pointer" title="Outro geçişine atla (${outroBundle.frameName})">⏭ Outro</button>` : ''}
+                    `;
+                    hudTimeSpan = previewHudBar.querySelector('.preview-hud-time');
+                    hudProgressFill = previewHudBar.querySelector('.preview-hud-fill');
+                    previewHudBar.addEventListener('click', (ev) => ev.stopPropagation());
+                    previewHudBar.querySelector('.preview-hud-track')?.addEventListener('click', (ev) => {
+                        ev.stopPropagation();
+                        const r = ev.currentTarget.getBoundingClientRect();
+                        const frac = Math.max(0, Math.min(1, (ev.clientX - r.left) / Math.max(1, r.width)));
+                        canvas._seekToTime(frac * totalDuration);
+                    });
+                    previewHudBar.querySelector('.preview-jump-outro-btn')?.addEventListener('click', (ev) => {
+                        ev.stopPropagation();
+                        canvas._seekToTime(Math.max(0, mainDuration - 0.85));
+                    });
+                    targetContainer.appendChild(previewHudBar);
+                } catch (e) {}
+
                 function drawFrame(now) {
                     if (btn.dataset.playing !== 'true') { stopPreview(); return; }
                     if (startTime === null) {
@@ -7709,6 +7752,16 @@
                     }
                     let time = Math.max(0, (now - startTime) / 1000);
                     if (time > totalDuration) { startTime = now; prevFrameNow = now; time = 0; }
+                    if (hudTimeSpan) {
+                        const inOut = Boolean(outroBundle && time >= mainDuration);
+                        hudTimeSpan.textContent = inOut
+                            ? `🎬 OUTRO ${time.toFixed(1)}s / ${totalDuration.toFixed(1)}s`
+                            : `${time.toFixed(1)}s / ${totalDuration.toFixed(1)}s`;
+                        hudTimeSpan.style.color = inOut ? '#e879f9' : '#67e8f9';
+                    }
+                    if (hudProgressFill) {
+                        hudProgressFill.style.width = `${Math.min(100, (time / Math.max(0.1, totalDuration)) * 100).toFixed(1)}%`;
+                    }
                     if (typeof audioOptions.onTick === 'function') {
                         try { audioOptions.onTick(time, totalDuration); } catch(e) {}
                     }
@@ -10590,6 +10643,9 @@
                             <div class="export-outro-matches-list text-[10px] text-slate-500 dark:text-zinc-400 leading-relaxed bg-purple-50/60 dark:bg-purple-950/25 border border-purple-500/20 rounded-xl px-2.5 py-2">
                                 Figma şablonunda <code class="font-mono font-bold text-purple-700 dark:text-purple-300">YATAY-OUTRO</code> veya <code class="font-mono font-bold text-purple-700 dark:text-purple-300">1920x1080-OUTRO</code> adlı frame eklendiğinde ilgili videoların sonuna animasyonlu olarak otomatik eklenir.
                             </div>
+                            <button type="button" class="export-sync-outro-btn w-full py-1.5 px-2.5 rounded-xl bg-purple-600/15 hover:bg-purple-600 text-purple-700 dark:text-purple-300 hover:text-white border border-purple-500/35 text-[10.5px] font-extrabold transition-all flex items-center justify-center gap-1.5 cursor-pointer" title="Figma dosyasını canlı tarayıp KARE-OUTRO / DİKEY-OUTRO / YATAY-OUTRO sahnelerini mevcut verilerinizi bozmadan ekler">
+                                <span>🔄</span> <span>Figma'dan -OUTRO Sahnelerini Çek / Güncelle</span>
+                            </button>
                         </div>
 
                         <div class="editor-magic-card p-4 flex flex-col gap-2">
@@ -10763,6 +10819,7 @@
                                 <option value="1.5">1.5x</option>
                                 <option value="2">2.0x</option>
                             </select>
+                            <button type="button" class="ae-header-outro-btn hidden px-2 py-1 rounded-lg bg-fuchsia-600/25 hover:bg-fuchsia-600 text-fuchsia-200 hover:text-white border border-fuchsia-500/50 text-[10px] font-extrabold transition-all flex items-center gap-1 cursor-pointer" title="Outro / Packshot geçişini önizle veya Outro satırına git">🎬 Outro</button>
                         </div>
                     </div>
 
@@ -12823,8 +12880,7 @@
                     const parsed = await r.json();
                     if (!parsed || !parsed.data || !parsed.data.document) return null;
                     this.normalizeFigmaNodeTree(parsed.data.document);
-                    const rawFrames = parsed?.data?.document?.children?.[0]?.children;
-                    const frames = Array.isArray(rawFrames) ? rawFrames.filter(c => c && c.type === 'FRAME') : [];
+                    const frames = this.extractAllTemplateFrames(parsed.data);
                     if (frames.length > 0) {
                         return {
                             data: parsed.data,
@@ -13034,30 +13090,137 @@
                 }
                 return svgs;
             },
+            _metaCheckCache: new Map(),
+            async checkRemoteLastModified(fileId, rawTokenStr, bypassThrottle = false) {
+                try {
+                    if (!fileId) return null;
+                    const cached = this._metaCheckCache.get(fileId);
+                    if (!bypassThrottle && cached && (Date.now() - cached.at) < 12000) {
+                        return cached.lastModified;
+                    }
+                    const tokens = this.parseTokens(rawTokenStr);
+                    if (tokens.length === 0) return null;
+                    const activeToken = tokens[this.tokenIdx % tokens.length];
+                    let lastMod = null;
+                    const tryFetch = async (url) => {
+                        const ctrl = new AbortController();
+                        const tid = setTimeout(() => ctrl.abort(), 3500);
+                        try {
+                            const r = await fetch(url, { headers: { 'X-Figma-Token': activeToken }, signal: ctrl.signal });
+                            clearTimeout(tid);
+                            if (!r.ok) return null;
+                            return await r.json();
+                        } catch (e) {
+                            clearTimeout(tid);
+                            return null;
+                        }
+                    };
+                    const metaJson = await tryFetch(`https://api.figma.com/v1/files/${fileId}/meta`);
+                    if (metaJson && metaJson.file && metaJson.file.last_modified) {
+                        lastMod = String(metaJson.file.last_modified);
+                    } else {
+                        const d1Json = await tryFetch(`https://api.figma.com/v1/files/${fileId}?depth=1`);
+                        if (d1Json && d1Json.lastModified) lastMod = String(d1Json.lastModified);
+                    }
+                    this._metaCheckCache.set(fileId, { at: Date.now(), lastModified: lastMod });
+                    return lastMod;
+                } catch (e) {
+                    return null;
+                }
+            },
+            isRemoteVersionNewer(remoteIso, localIso) {
+                if (!remoteIso) return false;
+                if (!localIso) return true;
+                const rTs = Date.parse(remoteIso);
+                const lTs = Date.parse(localIso);
+                if (!isNaN(rTs) && !isNaN(lTs)) return rTs > (lTs + 2000);
+                return String(remoteIso) !== String(localIso);
+            },
+            extractAllTemplateFrames(docData) {
+                const pages = (docData && docData.document && Array.isArray(docData.document.children)) ? docData.document.children : [];
+                if (pages.length === 0) return [];
+                const frames = [];
+                const seenIds = new Set();
+                const pushFrame = (node) => {
+                    if (!node || node.visible === false) return;
+                    if (seenIds.has(node.id)) return;
+                    seenIds.add(node.id);
+                    frames.push(node);
+                };
+                const isArtboardType = (t) => t === 'FRAME' || t === 'COMPONENT' || t === 'INSTANCE';
+                const isContainerType = (t) => t === 'SECTION' || t === 'GROUP' || t === 'COMPONENT_SET';
+                const walkPageNodes = (children, outroOnly, depth = 0) => {
+                    if (!Array.isArray(children) || depth > 4) return;
+                    children.forEach(c => {
+                        if (!c || c.visible === false) return;
+                        if (isArtboardType(c.type)) {
+                            const isOut = Boolean(window.isOutroFrameName && window.isOutroFrameName(c.name));
+                            if (!outroOnly || isOut) {
+                                pushFrame(c);
+                            }
+                            // Eğer bir kapsayıcı FRAME içinde doğrudan -OUTRO alt frameleri varsa onları da çıkar
+                            if (Array.isArray(c.children) && depth === 0 && !isOut) {
+                                const nestedOutros = c.children.filter(ch => ch && ch.visible !== false && isArtboardType(ch.type) && window.isOutroFrameName && window.isOutroFrameName(ch.name));
+                                nestedOutros.forEach(pushFrame);
+                            }
+                        } else if (isContainerType(c.type) && Array.isArray(c.children)) {
+                            walkPageNodes(c.children, outroOnly, depth + 1);
+                        }
+                    });
+                };
+                // 1) İlk sayfadaki tüm FRAME / COMPONENT / INSTANCE'lar (SECTION, GROUP, COMPONENT_SET içindekiler dahil)
+                walkPageNodes(pages[0].children || [], false, 0);
+                // 2) Diğer sayfalardaki Outro / Packshot frameleri (veya adı Outro/Packshot olan sayfalar)
+                for (let pIdx = 1; pIdx < pages.length; pIdx++) {
+                    const pg = pages[pIdx];
+                    if (!pg) continue;
+                    const isOutroPage = /(?:outro|packshot)/i.test(String(pg.name || ''));
+                    walkPageNodes(pg.children || [], !isOutroPage, 0);
+                }
+                return frames;
+            },
             async loadTemplateBundle(fileId, rawTokenStr, imageCacheObj, forceRefresh = false) {
                 const existingLocalCache = await this.getCachedBundle(fileId);
-                if (!forceRefresh && existingLocalCache && existingLocalCache.data && Array.isArray(existingLocalCache.availableFrames) && existingLocalCache.availableFrames.length > 0) {
+                // Figma dosyasında yeni frame / -OUTRO eklenip eklenmediğini hafif /meta isteğiyle otomatik kontrol et!
+                const remoteFigmaLastMod = forceRefresh ? null : await this.checkRemoteLastModified(fileId, rawTokenStr, false);
+                const figmaEditedSinceLocal = Boolean(
+                    existingLocalCache && existingLocalCache.data &&
+                    this.isRemoteVersionNewer(remoteFigmaLastMod, existingLocalCache.data.lastModified)
+                );
+
+                if (!forceRefresh && !figmaEditedSinceLocal && existingLocalCache && existingLocalCache.data && Array.isArray(existingLocalCache.availableFrames) && existingLocalCache.availableFrames.length > 0) {
                     // Ekip arkadaşlarından biri "Figma Yenile" ile daha yeni sürüm kaydettiyse otomatik senkronize et
                     const remoteUpdatedAt = await this.getTeamSharedUpdatedAt(fileId);
                     const localCachedAt = Number(existingLocalCache.cachedAt || 0);
                     const teamHasNewer = remoteUpdatedAt > 0 && localCachedAt > 0 && (remoteUpdatedAt > localCachedAt + 5000);
 
                     if (!teamHasNewer) {
-                        const reqRefs = this.collectRequiredImageRefs(existingLocalCache.availableFrames);
+                        // Önbellekte SECTION veya 2. sayfadaki Outro frameleri eksikse mevcut Figma JSON'undan anında çıkar
+                        const expandedFrames = this.extractAllTemplateFrames(existingLocalCache.data);
+                        const framesToUse = (expandedFrames.length > existingLocalCache.availableFrames.length) ? expandedFrames : existingLocalCache.availableFrames;
+                        const hadNewFrames = framesToUse.length > existingLocalCache.availableFrames.length;
+                        const reqRefs = this.collectRequiredImageRefs(framesToUse);
                         const curImgs = existingLocalCache.images || {};
                         const missingRefs = reqRefs.filter(r => !curImgs[r]);
-                        if (missingRefs.length === 0) {
+                        if (!hadNewFrames && missingRefs.length === 0) {
                             return { ...existingLocalCache, fromCache: true };
                         }
-                        // Yerel önbellekte geçmiş bir 429 nedeniyle eksik kalan görseller varsa otomatik tamamla
-                        const hyd = await this.hydrateBundleImages(fileId, rawTokenStr, imageCacheObj, existingLocalCache.rawImageUrls || null, existingLocalCache.rawImageUrlsAt || 0, missingRefs);
+                        // Yerel önbellekte eksik görsel/SVG veya yeni keşfedilen Outro frame varsa tamamla
+                        const hyd = missingRefs.length > 0
+                            ? await this.hydrateBundleImages(fileId, rawTokenStr, imageCacheObj, existingLocalCache.rawImageUrls || null, existingLocalCache.rawImageUrlsAt || 0, missingRefs)
+                            : { images: {}, complete: true, rawImageUrls: existingLocalCache.rawImageUrls };
+                        const mergedSvgs = hadNewFrames
+                            ? await this.fetchMissingSvgs(fileId, rawTokenStr, framesToUse, existingLocalCache.svgs || {})
+                            : (existingLocalCache.svgs || {});
                         const patchedBundle = {
                             ...existingLocalCache,
-                            images: { ...curImgs, ...hyd.images },
+                            availableFrames: framesToUse,
+                            images: { ...curImgs, ...(hyd.images || {}) },
+                            svgs: mergedSvgs,
                             rawImageUrls: hyd.rawImageUrls || existingLocalCache.rawImageUrls || null,
                             rawImageUrlsAt: hyd.rawImageUrls ? Date.now() : (existingLocalCache.rawImageUrlsAt || 0)
                         };
-                        if (hyd.complete) await this.saveCachedBundle(fileId, patchedBundle);
+                        if (hyd.complete || hadNewFrames) await this.saveCachedBundle(fileId, patchedBundle);
                         return { ...patchedBundle, fromCache: true };
                     }
                 }
@@ -13067,20 +13230,22 @@
 
                 const runCoreFetch = async () => {
                     // Çoklu sekmede aynı anda açıldıysa diğer sekmenin az önce kaydettiği IndexedDB paketini kontrol et
-                    if (!forceRefresh) {
+                    if (!forceRefresh && !figmaEditedSinceLocal) {
                         const freshCheck = await this.getCachedBundle(fileId);
                         if (freshCheck && freshCheck.data && Array.isArray(freshCheck.availableFrames) && freshCheck.availableFrames.length > 0) {
+                            const freshStale = this.isRemoteVersionNewer(remoteFigmaLastMod, freshCheck.data.lastModified);
                             const reqRefs = this.collectRequiredImageRefs(freshCheck.availableFrames);
                             const remoteUpdatedAt = await this.getTeamSharedUpdatedAt(fileId);
-                            const isUpToDate = !(remoteUpdatedAt > 0 && freshCheck.cachedAt && remoteUpdatedAt > freshCheck.cachedAt + 5000);
+                            const isUpToDate = !freshStale && !(remoteUpdatedAt > 0 && freshCheck.cachedAt && remoteUpdatedAt > freshCheck.cachedAt + 5000);
                             if (isUpToDate && reqRefs.every(r => Boolean(freshCheck.images && freshCheck.images[r]))) {
                                 return { ...freshCheck, fromCache: true };
                             }
                         }
 
-                        // Çoklu Kullanıcı Ekip Bulut Önbelleği: Başka bir ekip arkadaşı bu dosyayı açtıysa ağır /files ve /svg isteklerini %100 atla!
+                        // Çoklu Kullanıcı Ekip Bulut Önbelleği: Başka bir ekip arkadaşı bu dosyayı açtıysa ağır /files ve /svg isteklerini %100 atla (Figma güncellenmediyse!)
                         const teamShared = await this.getTeamSharedStructure(fileId);
-                        if (teamShared && teamShared.data && Array.isArray(teamShared.availableFrames) && teamShared.availableFrames.length > 0) {
+                        const teamIsFresh = Boolean(teamShared && teamShared.data && !this.isRemoteVersionNewer(remoteFigmaLastMod, teamShared.data.lastModified));
+                        if (teamIsFresh && Array.isArray(teamShared.availableFrames) && teamShared.availableFrames.length > 0) {
                             const reqRefs = this.collectRequiredImageRefs(teamShared.availableFrames);
                             const hyd = await this.hydrateBundleImages(
                                 fileId,
@@ -13138,7 +13303,7 @@
                     const firstPage = data && data.document && data.document.children ? data.document.children[0] : null;
                     if (!firstPage) throw new Error('Figma sayfa yapısı okunamadı.');
 
-                    const frames = (firstPage.children || []).filter(c => c.type === 'FRAME');
+                    const frames = this.extractAllTemplateFrames(data);
                     if (frames.length === 0) throw new Error('Sahne (Frame) bulunamadı.');
 
                     const reqRefs = this.collectRequiredImageRefs(frames);
@@ -13535,16 +13700,31 @@
             const exportOutroTransitionSelect = root.querySelector('.export-outro-transition');
             const exportOutroMatchesListEl = root.querySelector('.export-outro-matches-list');
 
-            function resolveOutroConfigForFrame(frameName, width = 0, height = 0) {
-                if (!exportOutroEnabledCheck || !exportOutroEnabledCheck.checked) return null;
-                if (!window.findMatchingOutroFrame || window.isOutroFrameName(frameName)) return null;
-                const matchedFw = window.findMatchingOutroFrame(frameWrappers, frameName, width, height);
+            function resolveOutroConfigForFrame(frameName, width = 0, height = 0, cardGroupsOverride = null) {
+                if (window.isOutroFrameName && window.isOutroFrameName(frameName)) return null;
+                const templateGroups = (root.allFrameGroups && root.allFrameGroups[frameName]) ? root.allFrameGroups[frameName] : null;
+                const customCfg = (cardGroupsOverride && cardGroupsOverride.__outroConfig__) || (templateGroups && templateGroups.__outroConfig__) || null;
+
+                let matchedFw = null;
+                if (customCfg && customCfg.mode === 'none') {
+                    return null;
+                } else if (customCfg && customCfg.mode === 'manual' && customCfg.frameName) {
+                    matchedFw = frameWrappers.find(fw => fw && fw.name === customCfg.frameName && fw.element) || null;
+                } else {
+                    if (exportOutroEnabledCheck && !exportOutroEnabledCheck.checked) return null;
+                    matchedFw = window.findMatchingOutroFrame ? window.findMatchingOutroFrame(frameWrappers, frameName, width, height) : null;
+                }
                 if (!matchedFw || !matchedFw.element) return null;
+
                 const outroGroups = (root.allFrameGroups && root.allFrameGroups[matchedFw.name]) ? root.allFrameGroups[matchedFw.name] : {};
-                const outroDur = Math.max(0.8, Math.min(20, parseFloat(exportOutroDurationInput ? exportOutroDurationInput.value : '3.0') || 3.0));
-                const outroTrans = exportOutroTransitionSelect ? exportOutroTransitionSelect.value : 'crossfade';
+                const rawDur = (customCfg && customCfg.duration !== undefined && customCfg.duration !== null && customCfg.duration !== '')
+                    ? customCfg.duration
+                    : (exportOutroDurationInput ? exportOutroDurationInput.value : '3.0');
+                const outroDur = Math.max(0.8, Math.min(20, parseFloat(rawDur) || 3.0));
+                const outroTrans = (customCfg && customCfg.transition) || (exportOutroTransitionSelect ? exportOutroTransitionSelect.value : 'crossfade');
                 return {
                     enabled: true,
+                    mode: (customCfg && customCfg.mode) || 'auto',
                     frameName: matchedFw.name,
                     wrapperEl: matchedFw.element,
                     width: parseInt(matchedFw.element.style.width) || matchedFw.w || width || 1080,
@@ -13564,19 +13744,19 @@
                 const mainFramesList = frameWrappers.filter(fw => fw && !fw.isOutro && !(window.isOutroFrameName && window.isOutroFrameName(fw.name)));
 
                 mainFramesList.forEach(fw => {
-                    const matched = window.findMatchingOutroFrame ? window.findMatchingOutroFrame(frameWrappers, fw.name, fw.w, fw.h) : null;
-                    if (matched) matches.push({ main: fw.name, outro: matched.name, enabled: fw.enabled !== false && matched.enabled !== false });
+                    const resolvedCfg = resolveOutroConfigForFrame(fw.name, fw.w, fw.h, root.allFrameGroups && root.allFrameGroups[fw.name]);
+                    if (resolvedCfg) matches.push({ main: fw.name, outro: resolvedCfg.frameName, dur: resolvedCfg.duration, enabled: fw.enabled !== false });
                     if (fw.cardEl) {
                         let badge = fw.cardEl.querySelector('.frame-outro-link-badge');
-                        if (matched && isEnabled) {
+                        if (resolvedCfg) {
                             if (!badge) {
                                 badge = document.createElement('span');
                                 badge.className = 'frame-outro-link-badge inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-purple-100 dark:bg-purple-900/50 text-purple-700 dark:text-purple-300 border border-purple-300/60 dark:border-purple-700/60 text-[9px] font-extrabold shrink-0';
                                 const titleBox = fw.cardEl.querySelector('.card-drag-header h3')?.parentElement;
                                 if (titleBox) titleBox.appendChild(badge);
                             }
-                            badge.textContent = `🎬 +${matched.name} (${outroDurVal}sn)`;
-                            badge.title = `Bu videonun sonuna "${matched.name}" sahnesi animasyonlu packshot olarak otomatik eklenir.`;
+                            badge.textContent = `🎬 +${resolvedCfg.frameName} (${resolvedCfg.duration.toFixed(1)}sn)`;
+                            badge.title = `Bu videonun sonuna "${resolvedCfg.frameName}" sahnesi animasyonlu packshot olarak otomatik eklenir.`;
                             badge.classList.remove('hidden');
                         } else if (badge) {
                             badge.classList.add('hidden');
@@ -13585,20 +13765,207 @@
                 });
 
                 if (exportOutroMatchesListEl) {
-                    if (outroFramesList.length === 0) {
-                        exportOutroMatchesListEl.innerHTML = `Figma şablonunda <code class="font-mono font-bold text-purple-700 dark:text-purple-300">YATAY-OUTRO</code> veya <code class="font-mono font-bold text-purple-700 dark:text-purple-300">1920x1080-OUTRO</code> adlı frame eklendiğinde ilgili videoların sonuna animasyonlu olarak otomatik eklenir.`;
-                    } else if (matches.length === 0) {
-                        const names = outroFramesList.map(o => `<code class="font-mono font-bold">${o.name}</code>`).join(', ');
-                        exportOutroMatchesListEl.innerHTML = `<div class="text-amber-600 dark:text-amber-400 font-bold">⚠️ Outro frame algılandı (${names}) ancak eşleşen ana video ölçüsü bulunamadı.</div><div class="mt-0.5 opacity-80">Örn: <b>YATAY</b> ölçüsü için <b>YATAY-OUTRO</b> ismini kullanın.</div>`;
+                    if (matches.length > 0) {
+                        const rowsHtml = matches.map(m => `<div class="flex items-center justify-between gap-1.5 py-0.5"><span class="font-bold text-slate-700 dark:text-zinc-200 truncate">✓ ${m.main}</span><span class="text-purple-500">→</span><span class="font-mono font-extrabold text-purple-700 dark:text-purple-300 truncate">${m.outro} (${m.dur.toFixed(1)}sn)</span></div>`).join('');
+                        exportOutroMatchesListEl.innerHTML = `<div class="flex items-center justify-between mb-1"><span class="font-extrabold text-emerald-600 dark:text-emerald-400">🟢 ${matches.length} Packshot Aktif</span></div>${rowsHtml}<div class="mt-1 pt-1 border-t border-purple-500/15 text-[9.5px] opacity-80">After Effects (⏱) penceresinde canlı izleyebilir, geçiş/süreyi ve Outro animasyonlarını özelleştirebilirsiniz.</div>`;
+                    } else if (outroFramesList.length === 0) {
+                        exportOutroMatchesListEl.innerHTML = `Figma şablonunda <code class="font-mono font-bold text-purple-700 dark:text-purple-300">YATAY-OUTRO</code> veya <code class="font-mono font-bold text-purple-700 dark:text-purple-300">1920x1080-OUTRO</code> adlı frame ekleyip <b>Figma Yenile</b>'ye basın — ya da After Effects (⏱) penceresindeki <b>🎬 OUTRO</b> satırından herhangi bir frame'i manuel bağlayın.`;
                     } else {
-                        const rowsHtml = matches.map(m => `<div class="flex items-center justify-between gap-1.5 py-0.5"><span class="font-bold text-slate-700 dark:text-zinc-200 truncate">✓ ${m.main}</span><span class="text-purple-500">→</span><span class="font-mono font-extrabold text-purple-700 dark:text-purple-300 truncate">${m.outro}</span></div>`).join('');
-                        exportOutroMatchesListEl.innerHTML = `<div class="flex items-center justify-between mb-1"><span class="font-extrabold ${isEnabled ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}">${isEnabled ? '🟢 ' + matches.length + ' Packshot Eşleşti (+' + outroDurVal + 'sn)' : '⏸ Packshot Geçici Kapalı'}</span></div>${rowsHtml}<div class="mt-1 pt-1 border-t border-purple-500/15 text-[9.5px] opacity-80">Outro frameleri tek başına toplu çıktıya girmez; sahnedeki ⏱ butonuyla kendi animasyonlarını özelleştirebilirsiniz.</div>`;
+                        const names = outroFramesList.map(o => `<code class="font-mono font-bold">${o.name}</code>`).join(', ');
+                        exportOutroMatchesListEl.innerHTML = `<div class="text-amber-600 dark:text-amber-400 font-bold">⚠️ ${isEnabled ? 'Outro frame algılandı (' + names + ') ancak isim eşleşmedi.' : '⏸ Otomatik Packshot kapalı.'}</div><div class="mt-0.5 opacity-80">After Effects (⏱) penceresindeki <b>🎬 OUTRO</b> satırından manuel olarak da bağlayabilirsiniz.</div>`;
                     }
                 }
             }
             if (exportOutroEnabledCheck) exportOutroEnabledCheck.addEventListener('change', refreshOutroLinksUI);
             if (exportOutroDurationInput) exportOutroDurationInput.addEventListener('input', refreshOutroLinksUI);
             if (exportOutroTransitionSelect) exportOutroTransitionSelect.addEventListener('change', refreshOutroLinksUI);
+
+            const exportSyncOutroBtn = root.querySelector('.export-sync-outro-btn');
+            let isSyncingOutrosFromFigma = false;
+            async function syncLatestOutroFramesFromFigma(forceFresh = true, showFeedback = true) {
+                if (isSyncingOutrosFromFigma) return { addedCount: 0, updatedCount: 0, outroNames: [] };
+                const token = (tokenInput && tokenInput.value ? tokenInput.value.trim() : '') || (localStorage.getItem('figma_token') || '').trim();
+                let fileId = root.currentConnectedFileId || '';
+                if (!fileId && fileIdInput && fileIdInput.value) {
+                    const rawId = fileIdInput.value.trim();
+                    const urlM = rawId.match(/(?:file|design)\/([a-zA-Z0-9_-]+)/);
+                    if (urlM) fileId = urlM[1];
+                    else { const idM = rawId.match(/\[(.*?)\]/); fileId = idM ? idM[1].trim() : rawId; }
+                }
+                if (!token || !fileId || !window.FigmaTeamSafeClient) {
+                    if (showFeedback) window.showToast && window.showToast('Figma bağlantısı veya token bulunamadı.', 'warning');
+                    return { addedCount: 0, updatedCount: 0, outroNames: [] };
+                }
+
+                isSyncingOutrosFromFigma = true;
+                try {
+                    if (!forceFresh) {
+                        const remoteMod = await window.FigmaTeamSafeClient.checkRemoteLastModified(fileId, token, false);
+                        const hasAnyOutroLoaded = frameWrappers.some(fw => fw && (fw.isOutro || (window.isOutroFrameName && window.isOutroFrameName(fw.name))));
+                        const localMod = figmaData && figmaData.lastModified;
+                        if (hasAnyOutroLoaded && remoteMod && localMod && !window.FigmaTeamSafeClient.isRemoteVersionNewer(remoteMod, localMod)) {
+                            return { addedCount: 0, updatedCount: 0, outroNames: frameWrappers.filter(fw => fw.isOutro).map(fw => fw.name) };
+                        }
+                    }
+
+                    if (forceFresh) {
+                        await window.FigmaTeamSafeClient.invalidate(fileId);
+                    }
+                    const bundle = await window.FigmaTeamSafeClient.loadTemplateBundle(fileId, token, imageCache, Boolean(forceFresh));
+                    if (!bundle || !Array.isArray(bundle.availableFrames) || bundle.availableFrames.length === 0) {
+                        return { addedCount: 0, updatedCount: 0, outroNames: [] };
+                    }
+
+                    figmaData = bundle.data || figmaData;
+                    figmaImages = Object.assign({}, figmaImages || {}, bundle.images || {});
+                    figmaSvgs = Object.assign({}, figmaSvgs || {}, bundle.svgs || {});
+                    root.rawOriginalFigmaFrames = JSON.parse(JSON.stringify(bundle.availableFrames));
+
+                    // Yeni gelen Outro framelerinin fontlarını yükle
+                    const outroFramesInFigma = bundle.availableFrames.filter(f => f && window.isOutroFrameName && window.isOutroFrameName(f.name));
+                    const extraFonts = new Set();
+                    outroFramesInFigma.forEach(f => {
+                        const collectF = (n) => {
+                            if (n && n.type === 'TEXT' && n.style && n.style.fontFamily) extraFonts.add(n.style.fontFamily);
+                            if (n && Array.isArray(n.children)) n.children.forEach(collectF);
+                        };
+                        collectF(f);
+                    });
+                    if (extraFonts.size > 0 && typeof loadGoogleFonts === 'function') loadGoogleFonts(extraFonts);
+
+                    let addedCount = 0;
+                    let updatedCount = 0;
+                    const inBatchPreview = Array.isArray(generatedPreviewItems) && generatedPreviewItems.length > 0;
+
+                    const ensureHiddenOutroHost = () => {
+                        if (!root._hiddenOutroStageHost || !document.body.contains(root._hiddenOutroStageHost)) {
+                            const host = document.createElement('div');
+                            host.className = 'hidden-outro-stage-host export-exclude';
+                            host.style.cssText = 'position:fixed;left:-100000px;top:0;pointer-events:none;visibility:visible;opacity:1;z-index:-9999;';
+                            document.body.appendChild(host);
+                            root._hiddenOutroStageHost = host;
+                        }
+                        return root._hiddenOutroStageHost;
+                    };
+
+                    outroFramesInFigma.forEach(frame => {
+                        const existingFw = frameWrappers.find(fw => fw && fw.name === frame.name);
+                        const fwWidth = frame.absoluteBoundingBox ? frame.absoluteBoundingBox.width : 1080;
+                        const fwHeight = frame.absoluteBoundingBox ? frame.absoluteBoundingBox.height : 1920;
+
+                        if (existingFw && existingFw.element) {
+                            // Mevcut Outro frame'ini güncel Figma tasarımıyla yenile (özel animasyonları koru)
+                            const prevAnims = (root.allFrameGroups && root.allFrameGroups[frame.name] && root.allFrameGroups[frame.name].__layerAnimations__)
+                                ? JSON.parse(JSON.stringify(root.allFrameGroups[frame.name].__layerAnimations__))
+                                : null;
+                            const prevActiveG = groupedInputs;
+                            groupedInputs = {};
+                            existingFw.element.innerHTML = '';
+                            existingFw.element.style.width = `${fwWidth}px`;
+                            existingFw.element.style.height = `${fwHeight}px`;
+                            existingFw.w = fwWidth;
+                            existingFw.h = fwHeight;
+                            existingFw.isOutro = true;
+                            parseFigmaNodeLocal(frame, existingFw.element, frame.absoluteBoundingBox ? frame.absoluteBoundingBox.x : 0, frame.absoluteBoundingBox ? frame.absoluteBoundingBox.y : 0, 'NONE', frame.name);
+                            if (window.finalizeFigmaGroupsInWrapper) window.finalizeFigmaGroupsInWrapper(existingFw.element, groupedInputs);
+                            if (prevAnims) groupedInputs.__layerAnimations__ = prevAnims;
+                            root.allFrameGroups[frame.name] = groupedInputs;
+                            groupedInputs = prevActiveG;
+                            const avIdx = availableFrames.findIndex(a => a && a.name === frame.name);
+                            if (avIdx >= 0) availableFrames[avIdx] = JSON.parse(JSON.stringify(frame));
+                            else availableFrames.push(JSON.parse(JSON.stringify(frame)));
+                            updatedCount++;
+                        } else {
+                            // Yeni Outro frame'ini sahneye (veya toplu önizleme modundaysa gizli DOM host'una) anında bağla!
+                            if (!availableFrames.some(a => a && a.name === frame.name)) {
+                                availableFrames.push(JSON.parse(JSON.stringify(frame)));
+                            }
+                            if (!inBatchPreview) {
+                                mountSingleTemplateFrameCard(frame, null);
+                            } else {
+                                const prevActiveG = groupedInputs;
+                                groupedInputs = {};
+                                const host = ensureHiddenOutroHost();
+                                const wr = document.createElement('div');
+                                wr.className = 'preview-wrapper origin-top-left relative bg-white';
+                                wr.style.width = `${fwWidth}px`;
+                                wr.style.height = `${fwHeight}px`;
+                                wr.dataset.frameName = frame.name;
+                                host.appendChild(wr);
+                                parseFigmaNodeLocal(frame, wr, frame.absoluteBoundingBox ? frame.absoluteBoundingBox.x : 0, frame.absoluteBoundingBox ? frame.absoluteBoundingBox.y : 0, 'NONE', frame.name);
+                                if (window.finalizeFigmaGroupsInWrapper) window.finalizeFigmaGroupsInWrapper(wr, groupedInputs);
+                                root.allFrameGroups[frame.name] = groupedInputs;
+                                groupedInputs = prevActiveG;
+                                frameWrappers.push({ name: frame.name, element: wr, cardEl: null, enabled: true, w: fwWidth, h: fwHeight, isOutro: true });
+                            }
+                            addedCount++;
+                        }
+                    });
+
+                    // Eğer bir ana ölçüde daha önce gerçek Outro olmadığı için yanlışlıkla ana ölçü (örn: DİKEY) manuel Outro seçildiyse, yeni gelen gerçek -OUTRO'ya otomatik geçir!
+                    if (outroFramesInFigma.length > 0) {
+                        const fixAccidentalOverride = (groupsMap, mainName, mw, mh) => {
+                            if (!groupsMap || !groupsMap.__outroConfig__) return;
+                            const oc = groupsMap.__outroConfig__;
+                            if (oc.mode === 'manual' && oc.frameName && !(window.isOutroFrameName && window.isOutroFrameName(oc.frameName))) {
+                                const realMatch = window.findMatchingOutroFrame && window.findMatchingOutroFrame(frameWrappers, mainName, mw, mh);
+                                if (realMatch) {
+                                    oc.mode = 'auto';
+                                    oc.frameName = null;
+                                }
+                            }
+                        };
+                        frameWrappers.forEach(fw => {
+                            if (fw && !fw.isOutro && root.allFrameGroups && root.allFrameGroups[fw.name]) {
+                                fixAccidentalOverride(root.allFrameGroups[fw.name], fw.name, fw.w, fw.h);
+                            }
+                        });
+                        if (Array.isArray(generatedPreviewItems)) {
+                            generatedPreviewItems.forEach(item => {
+                                if (item && item.groups) fixAccidentalOverride(item.groups, item.frameName, item.w || 0, item.h || 0);
+                            });
+                        }
+                    }
+
+                    if (addedCount > 0 && !inBatchPreview) {
+                        refreshTemplateFrameFilterOptions();
+                        fitPreviewToScreenLocal();
+                    }
+                    refreshOutroLinksUI();
+                    if (typeof updateExportBatchSummaryUI === 'function') updateExportBatchSummaryUI();
+                    if (addedCount > 0 || updatedCount > 0) queueSave();
+
+                    const outroNames = outroFramesInFigma.map(f => f.name);
+                    if (showFeedback) {
+                        if (outroNames.length > 0) {
+                            window.showToast && window.showToast(`🎬 Figma'dan ${outroNames.length} Outro sahnesi hazır: ${outroNames.join(', ')}`, 'success');
+                        } else {
+                            window.showToast && window.showToast(`Figma tarandı (${bundle.availableFrames.length} frame), ancak sonu "-OUTRO" ile biten bir frame bulunamadı.`, 'warning');
+                        }
+                    }
+                    return { addedCount, updatedCount, outroNames };
+                } catch (err) {
+                    console.warn('[Outro Figma Sync] Hata:', err);
+                    if (showFeedback) window.showToast && window.showToast('Figma Outro taraması başarısız: ' + (err.message || 'Bağlantı hatası'), 'error');
+                    return { addedCount: 0, updatedCount: 0, outroNames: [] };
+                } finally {
+                    isSyncingOutrosFromFigma = false;
+                }
+            }
+
+            if (exportSyncOutroBtn) {
+                exportSyncOutroBtn.addEventListener('click', async () => {
+                    const origHtml = exportSyncOutroBtn.innerHTML;
+                    exportSyncOutroBtn.disabled = true;
+                    exportSyncOutroBtn.innerHTML = '<span>⏳</span> <span>Figma taranıyor...</span>';
+                    try {
+                        await syncLatestOutroFramesFromFigma(true, true);
+                    } finally {
+                        exportSyncOutroBtn.innerHTML = origHtml;
+                        exportSyncOutroBtn.disabled = false;
+                    }
+                });
+            }
 
             const atmosphereSelect = root.querySelector('.atmosphere-filter-select');
             const themeSelect = root.querySelector('.theme-palette-select');
@@ -16723,6 +17090,9 @@
                 if (sourceCardData.groups.__bgSlideTimeline__) {
                     targetCardData.groups.__bgSlideTimeline__ = JSON.parse(JSON.stringify(sourceCardData.groups.__bgSlideTimeline__));
                 }
+                if (sourceCardData.groups.__outroConfig__) {
+                    targetCardData.groups.__outroConfig__ = JSON.parse(JSON.stringify(sourceCardData.groups.__outroConfig__));
+                }
                 for (const key in sourceCardData.groups) {
                     if (key.startsWith('__')) continue;
                     const sg = sourceCardData.groups[key];
@@ -16861,20 +17231,60 @@
                     aeQuickEmphSelect.innerHTML = emphTypes.map(em => `<option value="${em.value}">${em.label}</option>`).join('');
                 }
 
-                if (aeMonitorScrubber) {
-                    aeMonitorScrubber.min = '0';
-                    aeMonitorScrubber.max = String(vidDuration);
-                    aeMonitorScrubber.step = '0.01';
-                    aeMonitorScrubber.value = '0';
+                const aeHeaderOutroBtn = timelineModal.querySelector('.ae-header-outro-btn');
+                let aeOutroState = null;
+                const getTotalCompDuration = () => parseFloat((vidDuration + (aeOutroState ? aeOutroState.duration : 0)).toFixed(2));
+                const syncCompDurationUI = () => {
+                    const tot = getTotalCompDuration();
+                    if (aeMonitorScrubber) {
+                        aeMonitorScrubber.min = '0';
+                        aeMonitorScrubber.max = String(tot);
+                        aeMonitorScrubber.step = '0.01';
+                    }
+                    if (aeMonitorTotTime) {
+                        aeMonitorTotTime.textContent = aeOutroState
+                            ? `${tot.toFixed(1)}s (+${aeOutroState.duration.toFixed(1)}s Outro)`
+                            : `${tot.toFixed(2)}s`;
+                    }
+                    if (aeHeaderOutroBtn) {
+                        if (isEditingOutroFrame) {
+                            aeHeaderOutroBtn.classList.add('hidden');
+                        } else {
+                            aeHeaderOutroBtn.classList.remove('hidden');
+                            if (aeOutroState) {
+                                aeHeaderOutroBtn.textContent = `🎬 +${aeOutroState.frameName} (${aeOutroState.duration.toFixed(1)}s)`;
+                                aeHeaderOutroBtn.className = 'ae-header-outro-btn px-2 py-1 rounded-lg bg-fuchsia-600/35 hover:bg-fuchsia-600 text-fuchsia-100 hover:text-white border border-fuchsia-400/60 text-[10px] font-extrabold transition-all flex items-center gap-1 cursor-pointer';
+                                aeHeaderOutroBtn.title = `Outro geçişine atla ve canlı izle (${aeOutroState.frameName})`;
+                            } else {
+                                aeHeaderOutroBtn.textContent = `🎬 +Outro Seç`;
+                                aeHeaderOutroBtn.className = 'ae-header-outro-btn px-2 py-1 rounded-lg bg-zinc-800 hover:bg-purple-700 text-purple-300 hover:text-white border border-purple-500/40 text-[10px] font-extrabold transition-all flex items-center gap-1 cursor-pointer';
+                                aeHeaderOutroBtn.title = 'Timeline altındaki Packshot / Outro satırına git';
+                            }
+                        }
+                    }
+                };
+                if (aeHeaderOutroBtn) {
+                    aeHeaderOutroBtn.onclick = () => {
+                        if (aeOutroState) {
+                            if (timelineTracksScroll) timelineTracksScroll.scrollLeft = Math.max(0, (vidDuration - 1.2) * pxPerSec);
+                            playQuickSnippet(Math.max(0, vidDuration - 0.85), getTotalCompDuration());
+                        } else {
+                            if (timelineLayerNames) timelineLayerNames.scrollTop = timelineLayerNames.scrollHeight;
+                            if (timelineTracksScroll) timelineTracksScroll.scrollTop = timelineTracksScroll.scrollHeight;
+                            window.showToast && window.showToast('Alt kısımdaki mor 🎬 OUTRO satırından bir frame seçin veya Figma\'ya "' + cardData.frameName + '-OUTRO" ekleyip Figma Yenile\'ye basın.', 'info');
+                        }
+                    };
                 }
-                if (aeMonitorTotTime) aeMonitorTotTime.textContent = `${vidDuration.toFixed(2)}s`;
+                if (aeMonitorScrubber) aeMonitorScrubber.value = '0';
+                syncCompDurationUI();
 
                 const formatSmpte = (sec) => {
-                    const clamped = Math.max(0, Math.min(vidDuration, Number(sec) || 0));
+                    const tot = getTotalCompDuration();
+                    const clamped = Math.max(0, Math.min(tot, Number(sec) || 0));
                     const mins = Math.floor(clamped / 60);
                     const secs = Math.floor(clamped % 60);
                     const frames = Math.floor((clamped % 1) * fps);
-                    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}:${String(frames).padStart(2, '0')} / ${vidDuration.toFixed(1)}s`;
+                    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}:${String(frames).padStart(2, '0')} / ${tot.toFixed(1)}s`;
                 };
 
                 if (!cardData.groups.__layerAnimations__) {
@@ -17034,9 +17444,8 @@
                 const setTimelineVidDuration = (nextDur) => {
                     const cleanD = parseFloat(Math.max(1, Math.min(180, Number(nextDur) || 15)).toFixed(2));
                     vidDuration = cleanD;
-                    if (videoDurationInput) videoDurationInput.value = String(cleanD);
-                    if (aeMonitorScrubber) aeMonitorScrubber.max = String(cleanD);
-                    if (aeMonitorTotTime) aeMonitorTotTime.textContent = `${cleanD.toFixed(2)}s`;
+                    if (!isEditingOutroFrame && videoDurationInput) videoDurationInput.value = String(cleanD);
+                    syncCompDurationUI();
                 };
 
                 const getTimelineDefaultSlidePool = () => {
@@ -17332,22 +17741,171 @@
                     return map;
                 }
 
+                // =========================================================================
+                // AFTER EFFECTS COMP STÜDYOSU CANLI 60 FPS OUTRO / PACKSHOT ÖNİZLEME SAHNESİ
+                // =========================================================================
+                function rebuildAeOutroPreviewStage() {
+                    if (aeOutroState) {
+                        if (aeOutroState.stageEl && aeOutroState.stageEl.parentElement) aeOutroState.stageEl.remove();
+                        if (aeOutroState.blackCurtain && aeOutroState.blackCurtain.parentElement) aeOutroState.blackCurtain.remove();
+                        aeOutroState = null;
+                    }
+                    if (isEditingOutroFrame) {
+                        syncCompDurationUI();
+                        return;
+                    }
+                    const outroCfg = resolveOutroConfigForFrame(cardData.frameName, w, h, cardData.groups);
+                    if (!outroCfg || !outroCfg.wrapperEl) {
+                        syncCompDurationUI();
+                        return;
+                    }
+
+                    const outroW = Math.max(2, Math.round(outroCfg.width || parseFloat(outroCfg.wrapperEl.style.width) || w));
+                    const outroH = Math.max(2, Math.round(outroCfg.height || parseFloat(outroCfg.wrapperEl.style.height) || h));
+                    const outroDur = Math.max(0.8, Math.min(20, parseFloat(outroCfg.duration) || 3.0));
+                    const outroTrans = String(outroCfg.transition || 'crossfade');
+                    const transDur = outroTrans === 'cut' ? 0 : Math.min(0.65, outroDur * 0.28);
+
+                    const blackCurtain = document.createElement('div');
+                    blackCurtain.className = 'ae-outro-black-curtain export-exclude';
+                    blackCurtain.style.cssText = 'position:absolute;inset:0;background:#000000;z-index:24;pointer-events:none;display:none;opacity:0;';
+                    cloneWr.appendChild(blackCurtain);
+
+                    const stageEl = document.createElement('div');
+                    stageEl.className = 'ae-outro-live-stage export-exclude';
+                    stageEl.style.cssText = `position:absolute;left:0;top:0;width:${w}px;height:${h}px;z-index:25;pointer-events:none;overflow:hidden;display:block;visibility:hidden;transform-origin:center center;background:#111111;`;
+
+                    const outroClone = outroCfg.wrapperEl.cloneNode(true);
+                    outroClone.querySelectorAll('.preview-overlay-canvas, .ae-layer-wireframe, .figma-canvas-selection-overlay, .ae-bg-stage-canvas, .export-exclude').forEach(n => n.remove());
+                    outroClone.style.position = 'absolute';
+                    outroClone.style.left = '0px';
+                    outroClone.style.top = '0px';
+                    outroClone.style.margin = '0px';
+                    outroClone.style.width = `${outroW}px`;
+                    outroClone.style.height = `${outroH}px`;
+                    outroClone.style.transformOrigin = 'top left';
+                    outroClone.style.transform = `scale(${w / outroW}, ${h / outroH})`;
+                    outroClone.style.opacity = '1';
+                    outroClone.style.visibility = 'visible';
+                    outroClone.style.transition = 'none';
+                    outroClone.querySelectorAll('*').forEach(n => { if (n.style) n.style.transition = 'none'; });
+
+                    stageEl.appendChild(outroClone);
+                    cloneWr.appendChild(stageEl);
+
+                    const outroRootFigma = window.getRootFigmaDiv ? window.getRootFigmaDiv(outroClone) : outroClone.children[0];
+                    if (outroRootFigma) {
+                        const rBg = window.getComputedStyle(outroRootFigma).backgroundColor;
+                        if (rBg && rBg !== 'rgba(0, 0, 0, 0)' && rBg !== 'transparent') {
+                            stageEl.style.background = rBg;
+                        }
+                    }
+
+                    const outroNodes = window.extractAnimatableLayerNodes ? window.extractAnimatableLayerNodes(outroClone, outroCfg.groupedInputs || {}) : [];
+                    const totalNodes = Math.max(1, outroNodes.length);
+                    const customAnims = outroCfg.layerAnimations || (outroCfg.groupedInputs && outroCfg.groupedInputs.__layerAnimations__) || (window.frameAnimations && window.frameAnimations[outroCfg.frameName]) || null;
+                    const entries = [];
+
+                    outroNodes.forEach((item, idx) => {
+                        const resolved = window.resolveLayerAnimationConfig(item, idx, outroCfg.frameName, outroCfg.groupedInputs || {}, customAnims);
+                        const lookupKey = item.groupKey || item.layerId || item.el?.dataset?.figmaId || item.el?.id || ('layer_' + idx);
+                        const savedEntry = (customAnims && (customAnims[lookupKey] || (item.cleanName && customAnims[item.cleanName])))
+                            || (window.frameAnimations && window.frameAnimations[outroCfg.frameName] && (window.frameAnimations[outroCfg.frameName][lookupKey] || (item.cleanName && window.frameAnimations[outroCfg.frameName][item.cleanName])));
+                        if (!savedEntry || !savedEntry._timelineEdited) {
+                            window.applyOutroAutoAnimToConfig(resolved.animConfig, item, resolved, idx, totalNodes, outroDur);
+                        }
+                        const ac = resolved.animConfig;
+                        const animNode = item.isContainerPlate ? ensureDetachedPlateVisualProxy(item.el) : item.el;
+                        saveBaseNodeState(animNode);
+                        const linkedSibs = Array.isArray(item.linkedSiblings) ? item.linkedSiblings : [];
+                        linkedSibs.forEach(sib => saveBaseNodeState(sib));
+
+                        entries.push({
+                            el: animNode,
+                            linkedSiblings: linkedSibs,
+                            animItem: {
+                                type: ac.type || 'cinematic-rise',
+                                animType: ac.type || 'cinematic-rise',
+                                animationType: ac.type || 'cinematic-rise',
+                                delay: parseFloat(ac.delay) || 0,
+                                animDelay: parseFloat(ac.delay) || 0,
+                                duration: parseFloat(ac.duration) || 0.62,
+                                animDuration: parseFloat(ac.duration) || 0.62,
+                                outType: ac.outType || 'none',
+                                outTime: ac.outTime !== undefined && ac.outTime !== null ? parseFloat(ac.outTime) : outroDur,
+                                outDuration: parseFloat(ac.outDuration) || 0.45,
+                                easingCurve: (!ac.easingCurve || ac.easingCurve === 'default') ? 'auto' : ac.easingCurve,
+                                muted: Boolean(ac.muted),
+                                enableShine: ac.enableShine !== false,
+                                emphasisType: ac.emphasisType || 'none',
+                                emphasisStart: ac.emphasisStart,
+                                emphasisDuration: parseFloat(ac.emphasisDuration) || 0.72,
+                                emphasisRepeat: ac.emphasisRepeat || 'once',
+                                isLogo: Boolean(resolved.isLogo || item.category === 'LOGO'),
+                                isPlateLayer: Boolean(item.isPlateLayer || item.isContainerPlate),
+                                w: item.w || 200,
+                                h: item.h || 60
+                            }
+                        });
+                    });
+
+                    // Outro otomatik vurgularını girişler bittikten hemen sonra zamanla
+                    let maxInEnd = 0;
+                    entries.forEach(e => { if (e.animItem.type !== 'none' && (e.animItem.delay + e.animItem.duration) > maxInEnd) maxInEnd = e.animItem.delay + e.animItem.duration; });
+                    const emphSeqStart = Math.min(outroDur - 0.85, maxInEnd + 0.18);
+                    let autoEmphIdx = 0;
+                    entries.forEach(e => {
+                        const ai = e.animItem;
+                        if (ai.emphasisType && ai.emphasisType !== 'none' && !Number.isFinite(ai.emphasisStart)) {
+                            const cand = Math.max(0.2, emphSeqStart + (autoEmphIdx * 0.45));
+                            if (cand < outroDur - 0.35) {
+                                ai.bounceStart = cand;
+                                ai.bounceDur = Math.min(ai.emphasisDuration || 0.72, Math.max(0.4, outroDur - cand - 0.1));
+                                autoEmphIdx++;
+                            } else {
+                                ai.emphasisType = 'none';
+                                ai.enableShine = false;
+                            }
+                        }
+                    });
+
+                    stageEl.style.display = 'none';
+                    stageEl.style.visibility = 'visible';
+
+                    aeOutroState = {
+                        config: outroCfg,
+                        frameName: outroCfg.frameName,
+                        duration: outroDur,
+                        transition: outroTrans,
+                        transitionDur: transDur,
+                        stageEl,
+                        blackCurtain,
+                        entries
+                    };
+                    syncCompDurationUI();
+                }
+
                 // 3) HERHANGİ BİR SANİYEYE (SCRUBBING / PLAYBACK / KEYFRAME DRAG) ANINDA 60 FPS GİTME MOTORU
                 function seekAeCompToTime(targetSec, syncVideoSeek = true) {
-                    aeCurrentTime = Math.max(0, Math.min(vidDuration, Number(targetSec) || 0));
+                    const totalCompDur = getTotalCompDuration();
+                    aeCurrentTime = Math.max(0, Math.min(totalCompDur, Number(targetSec) || 0));
                     const playheadPx = (aeCurrentTime * pxPerSec) + 'px';
 
                     if (timelinePlayheadRef) timelinePlayheadRef.style.left = playheadPx;
                     if (timelineTracksPlayheadRef) timelineTracksPlayheadRef.style.left = playheadPx;
                     if (timelineTimecode) timelineTimecode.innerText = formatSmpte(aeCurrentTime);
-                    if (aeFrameCounter) aeFrameCounter.innerText = `${aeCurrentTime.toFixed(2)}s / ${vidDuration.toFixed(1)}s • F: ${Math.floor(aeCurrentTime * fps)} / ${Math.floor(vidDuration * fps)}`;
+                    if (aeFrameCounter) aeFrameCounter.innerText = `${aeCurrentTime.toFixed(2)}s / ${totalCompDur.toFixed(1)}s • F: ${Math.floor(aeCurrentTime * fps)} / ${Math.floor(totalCompDur * fps)}`;
                     if (aeMonitorScrubber && document.activeElement !== aeMonitorScrubber) aeMonitorScrubber.value = aeCurrentTime.toFixed(2);
                     if (aeMonitorCurTime) aeMonitorCurTime.textContent = `${aeCurrentTime.toFixed(2)}s`;
 
+                    const mainTime = Math.min(vidDuration, aeCurrentTime);
                     if (bgVideoEl && syncVideoSeek && !aeIsPlaying) {
-                        try { bgVideoEl.currentTime = aeCurrentTime % (bgVideoEl.duration || vidDuration); } catch (e) {}
+                        try { bgVideoEl.currentTime = mainTime % (bgVideoEl.duration || vidDuration); } catch (e) {}
                     }
-                    renderBgAtTime(aeCurrentTime);
+                    const inPureOutro = Boolean(aeOutroState && aeCurrentTime >= vidDuration);
+                    if (!inPureOutro) {
+                        renderBgAtTime(mainTime);
+                    }
 
                     const anySolo = currentTracks.some(t => t.solo);
                     const effEmphMap = computeTrackEffectiveEmphasisMap();
@@ -17398,50 +17956,116 @@
                         domNode.style.filter = fltParts.join(' ').trim();
                     };
 
-                    cloneLayerEntries.forEach(({ track, el, linkedSiblings }) => {
-                        if (!el) return;
-                        if (track.muted || (anySolo && !track.solo)) {
-                            el.style.opacity = '0';
-                            (linkedSiblings || []).forEach(s => { if (s) s.style.opacity = '0'; });
-                            return;
-                        }
-                        const isLogoLayer = track.category === 'LOGO' || track.groupKey === '__logo_pair__';
-                        const tid = track.layerId || track.cleanName;
-                        const effEmphStart = effEmphMap.get(tid);
-                        const emphType = track.emphasisType || 'none';
-                        const animItem = {
-                            type: track.animationType,
-                            animType: track.animationType,
-                            animationType: track.animationType,
-                            delay: parseFloat(track.animDelay) || 0,
-                            animDelay: parseFloat(track.animDelay) || 0,
-                            duration: parseFloat(track.animDuration) || 0.8,
-                            animDuration: parseFloat(track.animDuration) || 0.8,
-                            outType: track.outType || 'none',
-                            outTime: track.outTime !== undefined && track.outTime !== null ? parseFloat(track.outTime) : vidDuration,
-                            outDuration: parseFloat(track.outDuration) || 0.6,
-                            easingCurve: (!track.easingCurve || track.easingCurve === 'default') ? 'auto' : track.easingCurve,
-                            muted: track.muted,
-                            enableShine: emphType !== 'none',
-                            emphasisType: emphType,
-                            emphasisStart: effEmphStart,
-                            emphasisDuration: parseFloat(track.emphasisDuration) || 0.75,
-                            emphasisRepeat: track.emphasisRepeat || 'once',
-                            isLogo: isLogoLayer,
-                            isPlateLayer: Boolean(track.isPlateLayer),
-                            bounceStart: effEmphStart,
-                            bounceDur: parseFloat(track.emphasisDuration) || 0.75,
-                            w: el.offsetWidth || parseFloat(el.style.width) || 200,
-                            h: el.offsetHeight || parseFloat(el.style.height) || 60
-                        };
-                        const tf = window.computeLayerAnimTransform
-                            ? window.computeLayerAnimTransform(animItem, aeCurrentTime)
-                            : { visible: true, alpha: 1, xOffset: 0, yOffset: 0, scale: 1, opacity: 1, tx: 0, ty: 0, scaleX: 1, scaleY: 1, blur: 0 };
-                        applyTfToNode(el, tf);
-                        (linkedSiblings || []).forEach(s => applyTfToNode(s, tf));
-                    });
+                    if (!inPureOutro) {
+                        cloneLayerEntries.forEach(({ track, el, linkedSiblings }) => {
+                            if (!el) return;
+                            if (track.muted || (anySolo && !track.solo)) {
+                                el.style.opacity = '0';
+                                (linkedSiblings || []).forEach(s => { if (s) s.style.opacity = '0'; });
+                                return;
+                            }
+                            const isLogoLayer = track.category === 'LOGO' || track.groupKey === '__logo_pair__';
+                            const tid = track.layerId || track.cleanName;
+                            const effEmphStart = effEmphMap.get(tid);
+                            const emphType = track.emphasisType || 'none';
+                            const animItem = {
+                                type: track.animationType,
+                                animType: track.animationType,
+                                animationType: track.animationType,
+                                delay: parseFloat(track.animDelay) || 0,
+                                animDelay: parseFloat(track.animDelay) || 0,
+                                duration: parseFloat(track.animDuration) || 0.8,
+                                animDuration: parseFloat(track.animDuration) || 0.8,
+                                outType: track.outType || 'none',
+                                outTime: track.outTime !== undefined && track.outTime !== null ? parseFloat(track.outTime) : vidDuration,
+                                outDuration: parseFloat(track.outDuration) || 0.6,
+                                easingCurve: (!track.easingCurve || track.easingCurve === 'default') ? 'auto' : track.easingCurve,
+                                muted: track.muted,
+                                enableShine: emphType !== 'none',
+                                emphasisType: emphType,
+                                emphasisStart: effEmphStart,
+                                emphasisDuration: parseFloat(track.emphasisDuration) || 0.75,
+                                emphasisRepeat: track.emphasisRepeat || 'once',
+                                isLogo: isLogoLayer,
+                                isPlateLayer: Boolean(track.isPlateLayer),
+                                bounceStart: effEmphStart,
+                                bounceDur: parseFloat(track.emphasisDuration) || 0.75,
+                                w: el.offsetWidth || parseFloat(el.style.width) || 200,
+                                h: el.offsetHeight || parseFloat(el.style.height) || 60
+                            };
+                            const tf = window.computeLayerAnimTransform
+                                ? window.computeLayerAnimTransform(animItem, mainTime)
+                                : { visible: true, alpha: 1, xOffset: 0, yOffset: 0, scale: 1, opacity: 1, tx: 0, ty: 0, scaleX: 1, scaleY: 1, blur: 0 };
+                            applyTfToNode(el, tf);
+                            (linkedSiblings || []).forEach(s => applyTfToNode(s, tf));
+                        });
+                    }
 
-                    updateAeWireframeBox();
+                    // CANLI OUTRO / PACKSHOT GEÇİŞİ VE ANİMASYON KATMANLARI (60 FPS)
+                    if (aeOutroState && aeOutroState.stageEl) {
+                        const tType = aeOutroState.transition || 'crossfade';
+                        const transDur = tType === 'cut' ? 0 : Math.min(aeOutroState.transitionDur || 0.5, vidDuration * 0.4, aeOutroState.duration * 0.45);
+                        const transStart = vidDuration - transDur;
+                        if (aeCurrentTime < transStart) {
+                            aeOutroState.stageEl.style.display = 'none';
+                            if (aeOutroState.blackCurtain) aeOutroState.blackCurtain.style.display = 'none';
+                        } else {
+                            const animOrigin = tType === 'cut' ? vidDuration : (vidDuration - transDur * 0.35);
+                            const outroLocalTime = Math.max(0, aeCurrentTime - animOrigin);
+                            aeOutroState.stageEl.style.display = 'block';
+                            aeOutroState.stageEl.style.clipPath = '';
+                            aeOutroState.stageEl.style.transform = '';
+                            aeOutroState.stageEl.style.opacity = '1';
+                            if (aeOutroState.blackCurtain) {
+                                aeOutroState.blackCurtain.style.display = 'none';
+                                aeOutroState.blackCurtain.style.opacity = '0';
+                            }
+
+                            if (aeCurrentTime < vidDuration && transDur > 0.001) {
+                                const rawP = Math.max(0, Math.min(1, (aeCurrentTime - transStart) / transDur));
+                                const easeP = rawP < 0.5 ? 4 * rawP * rawP * rawP : 1 - Math.pow(-2 * rawP + 2, 3) / 2;
+                                if (tType === 'fade-black') {
+                                    if (aeOutroState.blackCurtain) {
+                                        aeOutroState.blackCurtain.style.display = 'block';
+                                        aeOutroState.blackCurtain.style.opacity = String(rawP < 0.5 ? (rawP * 2) : 1);
+                                    }
+                                    aeOutroState.stageEl.style.opacity = String(rawP < 0.5 ? 0 : ((rawP - 0.5) * 2));
+                                } else if (tType === 'wipe-left') {
+                                    aeOutroState.stageEl.style.clipPath = `inset(0% 0% 0% ${((1 - easeP) * 100).toFixed(2)}%)`;
+                                } else if (tType === 'zoom-through') {
+                                    const sc = 0.88 + 0.12 * easeP;
+                                    aeOutroState.stageEl.style.opacity = String(easeP);
+                                    aeOutroState.stageEl.style.transform = `scale(${sc.toFixed(3)})`;
+                                } else {
+                                    aeOutroState.stageEl.style.opacity = String(easeP);
+                                }
+                            }
+
+                            aeOutroState.entries.forEach(({ el, linkedSiblings, animItem }) => {
+                                if (!el) return;
+                                if (animItem.muted) {
+                                    el.style.opacity = '0';
+                                    (linkedSiblings || []).forEach(s => { if (s) s.style.opacity = '0'; });
+                                    return;
+                                }
+                                const tf = window.computeLayerAnimTransform
+                                    ? window.computeLayerAnimTransform(animItem, outroLocalTime)
+                                    : { visible: true, alpha: 1, xOffset: 0, yOffset: 0, scale: 1 };
+                                applyTfToNode(el, tf);
+                                (linkedSiblings || []).forEach(s => applyTfToNode(s, tf));
+                            });
+
+                            if (aeActiveSlideBadge && aeCurrentTime >= vidDuration - 0.05) {
+                                aeActiveSlideBadge.textContent = `🎬 PACKSHOT OUTRO: ${aeOutroState.frameName} • ${Math.min(aeOutroState.duration, outroLocalTime).toFixed(1)}s / ${aeOutroState.duration.toFixed(1)}s`;
+                            }
+                        }
+                    }
+
+                    if (inPureOutro && aeWireframeEl) {
+                        aeWireframeEl.classList.add('hidden');
+                    } else {
+                        updateAeWireframeBox();
+                    }
                 }
 
                 // Bir katmanın animasyonu değiştirildiğinde veya "⚡ Önizle" tıklandığında o katmanın girişini canlı oynatan yardımcı
@@ -17450,7 +18074,7 @@
                     if (aeIsPlaying && typeof aeStopActivePlayback === 'function') aeStopActivePlayback(false);
                     if (snippetRafId) cancelAnimationFrame(snippetRafId);
                     const sTime = Math.max(0, startSec);
-                    const eTime = Math.min(vidDuration, Math.max(sTime + 0.4, endSec));
+                    const eTime = Math.min(getTotalCompDuration(), Math.max(sTime + 0.4, endSec));
                     let cur = sTime;
                     let lastTs = performance.now();
                     seekAeCompToTime(cur, true);
@@ -17722,7 +18346,7 @@
                 if (aeZoomFitBtn) {
                     aeZoomFitBtn.onclick = () => {
                         const availW = Math.max(300, (timelineTracksScroll.clientWidth || 700) - 40);
-                        pxPerSec = Math.max(25, Math.min(160, Math.floor(availW / vidDuration)));
+                        pxPerSec = Math.max(25, Math.min(160, Math.floor(availW / Math.max(1, getTotalCompDuration()))));
                         if (timelineZoomSlider) timelineZoomSlider.value = String(pxPerSec);
                         renderTimeline(false);
                     };
@@ -17741,6 +18365,7 @@
                             aeSelectedTrackId = currentTracks[0].layerId || currentTracks[0].cleanName;
                         }
                         rebuildCloneLayerBindings();
+                        rebuildAeOutroPreviewStage();
                     }
 
                     const activeFilterVal = (timelineLayerFilter && timelineLayerFilter.value) || 'all';
@@ -17759,17 +18384,27 @@
                         </div>`;
                     timelinePlayheadRef = timelineRuler.querySelector('.timeline-playhead');
 
-                    const totalWidth = vidDuration * pxPerSec;
+                    const totalCompDur = getTotalCompDuration();
+                    const totalWidth = totalCompDur * pxPerSec;
                     timelineRuler.style.width = Math.max(totalWidth + 60, timelineRulerScroll.clientWidth) + 'px';
                     timelineTracksContainer.style.width = Math.max(totalWidth + 60, timelineTracksScroll.clientWidth) + 'px';
 
-                    for (let i = 0; i <= vidDuration; i++) {
+                    if (aeOutroState && aeOutroState.duration > 0) {
+                        const outroRulerBand = document.createElement('div');
+                        outroRulerBand.className = 'absolute top-0 bottom-0 bg-purple-600/30 border-l-2 border-purple-400 pointer-events-none flex items-start px-1.5 pt-0.5';
+                        outroRulerBand.style.left = (vidDuration * pxPerSec) + 'px';
+                        outroRulerBand.style.width = (aeOutroState.duration * pxPerSec) + 'px';
+                        outroRulerBand.innerHTML = `<span class="text-[8px] font-black text-purple-200 tracking-wide truncate">🎬 OUTRO (+${aeOutroState.duration.toFixed(1)}s)</span>`;
+                        timelineRuler.appendChild(outroRulerBand);
+                    }
+
+                    for (let i = 0; i <= Math.ceil(totalCompDur); i++) {
                         const tick = document.createElement('div');
                         tick.className = 'absolute top-0 bottom-0 border-l border-zinc-700/60 flex flex-col justify-end pb-1 px-1 pointer-events-none';
                         tick.style.left = (i * pxPerSec) + 'px';
-                        tick.innerHTML = `<span class="text-[9px] text-zinc-400 font-mono font-bold">${String(i).padStart(2, '0')}:00</span>`;
+                        tick.innerHTML = `<span class="text-[9px] ${i >= vidDuration && aeOutroState ? 'text-purple-300' : 'text-zinc-400'} font-mono font-bold">${String(i).padStart(2, '0')}:00</span>`;
                         timelineRuler.appendChild(tick);
-                        if (pxPerSec >= 40 && i < vidDuration) {
+                        if (pxPerSec >= 40 && i < totalCompDur) {
                             const halfTick = document.createElement('div');
                             halfTick.className = 'absolute bottom-0 h-2 border-l border-zinc-800 pointer-events-none';
                             halfTick.style.left = ((i + 0.5) * pxPerSec) + 'px';
@@ -18567,6 +19202,228 @@
                         timelineTracksContainer.appendChild(rightSlideTrack);
                     });
 
+                    // ============================================================================
+                    // 🎬 VİDEO SONU PACKSHOT / OUTRO SAHNESİ CANLI SATIRI (HER ZAMAN GÖRÜNÜR)
+                    // ============================================================================
+                    if (!isEditingOutroFrame) {
+                        const curOutroOverride = cardData.groups.__outroConfig__ || {};
+                        const autoMatchedFw = window.findMatchingOutroFrame ? window.findMatchingOutroFrame(frameWrappers, cardData.frameName, w, h) : null;
+                        const activeOutroCfg = resolveOutroConfigForFrame(cardData.frameName, w, h, cardData.groups);
+                        const curModeVal = curOutroOverride.mode === 'none'
+                            ? '__NONE__'
+                            : (curOutroOverride.mode === 'manual' && curOutroOverride.frameName ? curOutroOverride.frameName : '__AUTO__');
+                        const curOutroDur = activeOutroCfg
+                            ? activeOutroCfg.duration
+                            : Math.max(0.8, Math.min(20, parseFloat(curOutroOverride.duration || (exportOutroDurationInput ? exportOutroDurationInput.value : '3.0')) || 3.0));
+                        const curOutroTrans = (activeOutroCfg && activeOutroCfg.transition)
+                            || curOutroOverride.transition
+                            || (exportOutroTransitionSelect ? exportOutroTransitionSelect.value : 'crossfade');
+
+                        const commitOutroChange = (patch) => {
+                            const nextObj = Object.assign({}, cardData.groups.__outroConfig__ || {}, patch);
+                            cardData.groups.__outroConfig__ = nextObj;
+                            if (root.allFrameGroups && root.allFrameGroups[cardData.frameName] && cardData.groups === root.allFrameGroups[cardData.frameName]) {
+                                root.allFrameGroups[cardData.frameName].__outroConfig__ = JSON.parse(JSON.stringify(nextObj));
+                            }
+                            if (patch.duration !== undefined && exportOutroDurationInput) {
+                                exportOutroDurationInput.value = String(patch.duration);
+                            }
+                            if (patch.transition !== undefined && exportOutroTransitionSelect) {
+                                exportOutroTransitionSelect.value = String(patch.transition);
+                            }
+                            cardData.isDirty = true;
+                            rebuildAeOutroPreviewStage();
+                            if (typeof refreshOutroLinksUI === 'function') refreshOutroLinksUI();
+                            renderTimeline(false);
+                            pushAeHistorySnapshot(true);
+                            queueSave();
+                        };
+
+                        const previewOutroNow = () => {
+                            if (!aeOutroState) {
+                                window.showToast && window.showToast('Önizlemek için soldaki listeden bir Outro frame seçin veya Figma\'ya "' + cardData.frameName + '-OUTRO" ekleyin.', 'warning');
+                                return;
+                            }
+                            const startPreviewAt = Math.max(0, vidDuration - 0.85);
+                            playQuickSnippet(startPreviewAt, getTotalCompDuration());
+                        };
+
+                        const outroLeftHeader = document.createElement('div');
+                        outroLeftHeader.className = 'h-9 shrink-0 border-b border-purple-800/60 bg-gradient-to-r from-purple-950/95 via-fuchsia-950/70 to-zinc-900 flex items-center justify-between px-2 gap-1 text-[9.5px] font-bold text-purple-200 select-none';
+                        outroLeftHeader.innerHTML = `
+                            <div class="flex items-center gap-1 min-w-0">
+                                <span class="px-1.5 py-0.5 rounded bg-purple-500/35 border border-purple-400/50 text-[8px] font-black text-purple-100 shrink-0">OUTRO</span>
+                                <span class="truncate font-extrabold text-[9px]">${activeOutroCfg ? '🎬 ' + activeOutroCfg.frameName : '🎬 Packshot / Outro'}</span>
+                            </div>
+                            <div class="flex items-center gap-1 shrink-0">
+                                <button type="button" class="ae-outro-sync-figma-btn px-1.5 py-0.5 rounded bg-emerald-600/35 hover:bg-emerald-600 text-emerald-200 hover:text-white border border-emerald-400/50 text-[8px] font-extrabold transition-colors cursor-pointer" title="Figma dosyasından güncel -OUTRO framelerini (KARE-OUTRO, DİKEY-OUTRO, YATAY-OUTRO) anında çek">🔄 Figma</button>
+                                <button type="button" class="ae-outro-jump-btn px-1.5 py-0.5 rounded ${activeOutroCfg ? 'bg-purple-600 hover:bg-purple-500 text-white' : 'bg-zinc-800 text-zinc-500 cursor-not-allowed'} text-[8px] font-extrabold transition-colors cursor-pointer" title="Oynatma çubuğunu Outro geçişine sarıp canlı önizle">▶ İzle</button>
+                                ${activeOutroCfg ? `<button type="button" class="ae-outro-edit-anim-btn px-1.5 py-0.5 rounded bg-fuchsia-600/35 hover:bg-fuchsia-600 text-fuchsia-100 border border-fuchsia-400/40 text-[8px] font-extrabold transition-colors cursor-pointer" title="Outro sahnesinin kendi iç katman animasyonlarını düzenle">✏️</button>` : ''}
+                            </div>
+                        `;
+                        outroLeftHeader.querySelector('.ae-outro-sync-figma-btn')?.addEventListener('click', async (ev) => {
+                            ev.stopPropagation();
+                            const syncBtn = ev.currentTarget;
+                            syncBtn.disabled = true;
+                            syncBtn.textContent = '⏳';
+                            try {
+                                const res = await syncLatestOutroFramesFromFigma(true, true);
+                                if (res && res.outroNames && res.outroNames.length > 0) {
+                                    // Gerçek -OUTRO bulunduğunda otomatik eşleşmeye geçir (yanlışlıkla seçilmiş ana ölçü varsa düzelt)
+                                    const oc = cardData.groups.__outroConfig__;
+                                    if (oc && oc.mode === 'manual' && oc.frameName && !(window.isOutroFrameName && window.isOutroFrameName(oc.frameName))) {
+                                        cardData.groups.__outroConfig__ = Object.assign({}, oc, { mode: 'auto', frameName: null });
+                                    }
+                                    rebuildAeOutroPreviewStage();
+                                    renderTimeline(false);
+                                    if (aeOutroState) {
+                                        if (timelineTracksScroll) timelineTracksScroll.scrollLeft = Math.max(0, (vidDuration - 1.2) * pxPerSec);
+                                        playQuickSnippet(Math.max(0, vidDuration - 0.85), getTotalCompDuration());
+                                    }
+                                }
+                            } finally {
+                                syncBtn.disabled = false;
+                                syncBtn.textContent = '🔄 Figma';
+                            }
+                        });
+                        outroLeftHeader.querySelector('.ae-outro-jump-btn')?.addEventListener('click', (ev) => {
+                            ev.stopPropagation();
+                            previewOutroNow();
+                        });
+                        outroLeftHeader.querySelector('.ae-outro-edit-anim-btn')?.addEventListener('click', (ev) => {
+                            ev.stopPropagation();
+                            if (!activeOutroCfg) return;
+                            const targetOutroFw = frameWrappers.find(fw => fw && fw.name === activeOutroCfg.frameName);
+                            const targetCardOrWr = targetOutroFw ? (targetOutroFw.cardEl || targetOutroFw.element) : null;
+                            if (!targetOutroFw || !targetCardOrWr) return;
+                            if (typeof activeTimelineSaveHandler === 'function') activeTimelineSaveHandler();
+                            setTimeout(() => {
+                                const oData = { hotelName: 'Packshot Outro', frameName: targetOutroFw.name, groups: root.allFrameGroups[targetOutroFw.name] || {}, rowData: null };
+                                openTimelineEditor(oData, targetCardOrWr);
+                            }, 80);
+                        });
+                        timelineLayerNames.appendChild(outroLeftHeader);
+
+                        const outroRightHeader = document.createElement('div');
+                        outroRightHeader.className = 'h-9 shrink-0 border-b border-purple-800/50 relative bg-purple-950/20 flex items-center';
+                        outroRightHeader.innerHTML = `
+                            <div class="absolute top-1.5 bottom-1.5 left-0 rounded-md bg-gradient-to-r from-zinc-800/70 via-purple-900/40 to-fuchsia-700/45 border border-purple-500/35 flex items-center justify-between px-3 pointer-events-none" style="width:${Math.max(120, getTotalCompDuration() * pxPerSec)}px;">
+                                <span class="text-[8.5px] font-black text-purple-100 uppercase tracking-wider truncate">🎬 Video Sonu Packshot / Outro: ${activeOutroCfg ? activeOutroCfg.frameName + ' (+' + curOutroDur.toFixed(1) + 's)' : 'Bağlı Outro Yok — 🔄 Figma butonuna tıklayın'}</span>
+                                <span class="text-[8px] font-mono text-purple-200 shrink-0">Toplam: ${getTotalCompDuration().toFixed(1)}s</span>
+                            </div>
+                        `;
+                        timelineTracksContainer.appendChild(outroRightHeader);
+
+                        // Outro Kontrol Satırı (Sol) + Outro Klip Çubuğu (Sağ)
+                        const outroControlRow = document.createElement('div');
+                        outroControlRow.className = 'h-11 shrink-0 border-b border-purple-800/50 bg-[#171222] px-2 flex items-center justify-between gap-1 text-[9px]';
+                        const outroCandidateFrames = frameWrappers.filter(fw => fw && fw.name !== cardData.frameName && fw.element);
+                        const realOutroFrames = outroCandidateFrames.filter(fw => fw.isOutro || (window.isOutroFrameName && window.isOutroFrameName(fw.name)));
+                        const otherMainFrames = outroCandidateFrames.filter(fw => !fw.isOutro && !(window.isOutroFrameName && window.isOutroFrameName(fw.name)));
+                        const frameOptsParts = [
+                            `<option value="__AUTO__" ${curModeVal === '__AUTO__' ? 'selected' : ''}>✨ Otomatik (${autoMatchedFw ? autoMatchedFw.name : 'Figma -OUTRO Bekleniyor'})</option>`,
+                            `<option value="__NONE__" ${curModeVal === '__NONE__' ? 'selected' : ''}>⛔ Outro Yok</option>`
+                        ];
+                        if (realOutroFrames.length > 0) {
+                            frameOptsParts.push(`<optgroup label="🎬 Figma Outro Sahneleri (-OUTRO)">${realOutroFrames.map(fw => `<option value="${fw.name.replace(/"/g, '&quot;')}" ${curModeVal === fw.name ? 'selected' : ''}>🎬 ${fw.name}</option>`).join('')}</optgroup>`);
+                        }
+                        if (otherMainFrames.length > 0) {
+                            frameOptsParts.push(`<optgroup label="📄 Diğer Ölçüler (İsteğe Bağlı)">${otherMainFrames.map(fw => `<option value="${fw.name.replace(/"/g, '&quot;')}" ${curModeVal === fw.name ? 'selected' : ''}>📄 ${fw.name}</option>`).join('')}</optgroup>`);
+                        }
+                        const frameOptsHtml = frameOptsParts.join('');
+                        outroControlRow.innerHTML = `
+                            <select class="ae-outro-frame-select flex-1 min-w-0 h-6 bg-[#211834] border border-purple-500/45 rounded px-1 text-[8.5px] font-bold text-purple-100 outline-none cursor-pointer" title="Videonun sonuna eklenecek Outro / Packshot frame'ini seçin">${frameOptsHtml}</select>
+                            <select class="ae-outro-trans-select w-[76px] h-6 bg-zinc-900 border border-purple-500/40 rounded px-1 text-[8px] font-bold text-fuchsia-200 outline-none cursor-pointer shrink-0" title="Ana Video → Outro Geçiş Efekti">
+                                <option value="crossfade" ${curOutroTrans === 'crossfade' ? 'selected' : ''}>✨ Crossfade</option>
+                                <option value="fade-black" ${curOutroTrans === 'fade-black' ? 'selected' : ''}>🌑 Siyaha</option>
+                                <option value="wipe-left" ${curOutroTrans === 'wipe-left' ? 'selected' : ''}>➡️ Perde</option>
+                                <option value="zoom-through" ${curOutroTrans === 'zoom-through' ? 'selected' : ''}>🔍 Zoom</option>
+                                <option value="cut" ${curOutroTrans === 'cut' ? 'selected' : ''}>⚡ Kesme</option>
+                            </select>
+                            <div class="flex items-center bg-zinc-900 border border-purple-500/40 rounded px-1 h-6 shrink-0" title="Outro Süresi (Saniye)">
+                                <input type="number" class="ae-outro-dur-input w-8 bg-transparent text-[9px] font-mono font-extrabold text-amber-300 text-right outline-none" value="${curOutroDur.toFixed(1)}" min="0.8" max="15" step="0.5">
+                                <span class="text-[8px] text-zinc-400 ml-0.5">s</span>
+                            </div>
+                        `;
+                        outroControlRow.querySelector('.ae-outro-frame-select')?.addEventListener('change', (ev) => {
+                            ev.stopPropagation();
+                            const v = ev.target.value;
+                            if (v === '__AUTO__') commitOutroChange({ mode: 'auto', frameName: null });
+                            else if (v === '__NONE__') commitOutroChange({ mode: 'none', frameName: null });
+                            else commitOutroChange({ mode: 'manual', frameName: v });
+                            if (aeOutroState) previewOutroNow();
+                            else seekAeCompToTime(Math.min(aeCurrentTime, getTotalCompDuration()), false);
+                        });
+                        outroControlRow.querySelector('.ae-outro-trans-select')?.addEventListener('change', (ev) => {
+                            ev.stopPropagation();
+                            commitOutroChange({ transition: ev.target.value });
+                            if (aeOutroState) previewOutroNow();
+                        });
+                        outroControlRow.querySelector('.ae-outro-dur-input')?.addEventListener('change', (ev) => {
+                            ev.stopPropagation();
+                            const d = parseFloat(Math.max(0.8, Math.min(15, parseFloat(ev.target.value) || 3.0)).toFixed(1));
+                            commitOutroChange({ duration: d });
+                            if (aeOutroState) seekAeCompToTime(Math.min(aeCurrentTime, getTotalCompDuration()), false);
+                        });
+                        timelineLayerNames.appendChild(outroControlRow);
+
+                        const outroTrackLane = document.createElement('div');
+                        outroTrackLane.className = 'h-11 shrink-0 border-b border-purple-800/50 relative bg-[#140e1f] flex items-center';
+                        for (let gi = 0; gi <= Math.ceil(getTotalCompDuration()); gi++) {
+                            const gLine = document.createElement('div');
+                            gLine.className = 'absolute top-0 bottom-0 border-l border-zinc-800/35 pointer-events-none';
+                            gLine.style.left = (gi * pxPerSec) + 'px';
+                            outroTrackLane.appendChild(gLine);
+                        }
+
+                        if (activeOutroCfg && aeOutroState) {
+                            const clipLeft = vidDuration * pxPerSec;
+                            const clipWidth = Math.max(36, aeOutroState.duration * pxPerSec);
+                            const transPx = aeOutroState.transition === 'cut' ? 0 : Math.min(clipWidth * 0.4, aeOutroState.transitionDur * pxPerSec);
+                            const outroClip = document.createElement('div');
+                            outroClip.className = 'absolute top-1.5 bottom-1.5 rounded-md bg-gradient-to-r from-purple-600/85 via-fuchsia-600/80 to-pink-600/80 border border-purple-300/75 shadow-[0_0_14px_rgba(168,85,247,0.45)] flex items-center justify-between px-2.5 cursor-pointer select-none overflow-visible';
+                            outroClip.style.left = `${clipLeft}px`;
+                            outroClip.style.width = `${clipWidth}px`;
+                            outroClip.title = `🎬 ${aeOutroState.frameName} (${vidDuration.toFixed(1)}s → ${(vidDuration + aeOutroState.duration).toFixed(1)}s) — Tıklayıp canlı izleyin, sağ kenardan süreyi uzatın`;
+                            outroClip.innerHTML = `
+                                ${transPx > 4 ? `<div class="absolute top-0 bottom-0 rounded-l-md bg-amber-400/25 border-l-2 border-dashed border-amber-300/80 pointer-events-none" style="left:-${transPx}px; width:${transPx}px;" title="Geçiş Örtüşmesi (${aeOutroState.transition})"></div>` : ''}
+                                <span class="text-[8.5px] font-black text-white drop-shadow truncate pointer-events-none">🎬 ${aeOutroState.frameName} • ${aeOutroState.duration.toFixed(1)}s</span>
+                                <span class="text-[7.5px] font-mono text-purple-100/90 shrink-0 ml-1 pointer-events-none">${aeOutroState.transition}</span>
+                                <div class="ae-outro-resize-handle absolute right-0 top-0 bottom-0 w-2.5 bg-white/30 hover:bg-amber-300 cursor-ew-resize rounded-r-md flex items-center justify-center z-30" title="Sağ kenarı sürükleyerek Outro süresini ayarlayın"><span class="w-0.5 h-3.5 bg-white rounded"></span></div>
+                            `;
+                            outroClip.addEventListener('mousedown', (ev) => {
+                                ev.stopPropagation();
+                                if (ev.target.closest('.ae-outro-resize-handle')) {
+                                    if (aeIsPlaying && typeof aeStopActivePlayback === 'function') aeStopActivePlayback(false);
+                                    const startX = ev.clientX;
+                                    const initDur = aeOutroState.duration;
+                                    const onMove = (me) => {
+                                        const dt = (me.clientX - startX) / pxPerSec;
+                                        const nextD = parseFloat(Math.max(0.8, Math.min(15, initDur + dt)).toFixed(1));
+                                        commitOutroChange({ duration: nextD });
+                                        seekAeCompToTime(Math.min(getTotalCompDuration(), vidDuration + nextD - 0.15), false);
+                                    };
+                                    const onUp = () => {
+                                        window.removeEventListener('mousemove', onMove);
+                                        window.removeEventListener('mouseup', onUp);
+                                    };
+                                    window.addEventListener('mousemove', onMove);
+                                    window.addEventListener('mouseup', onUp);
+                                    return;
+                                }
+                                previewOutroNow();
+                            });
+                            outroTrackLane.appendChild(outroClip);
+                        } else {
+                            const emptyHint = document.createElement('div');
+                            emptyHint.className = 'absolute top-1.5 bottom-1.5 rounded-md border border-dashed border-purple-500/45 bg-purple-950/30 flex items-center px-3 text-[8.5px] font-bold text-purple-300/80 pointer-events-none whitespace-nowrap';
+                            emptyHint.style.left = `${Math.max(8, vidDuration * pxPerSec - 220)}px`;
+                            emptyHint.textContent = `🎬 Packshot / Outro eklemek için soldan bir frame seçin veya Figma'ya "${cardData.frameName}-OUTRO" ekleyip Figma Yenile'ye basın`;
+                            outroTrackLane.appendChild(emptyHint);
+                        }
+                        timelineTracksContainer.appendChild(outroTrackLane);
+                    }
+
                     if (root.selectedAudioFile) {
                         const audioHeader = document.createElement('div');
                         audioHeader.className = 'h-9 shrink-0 border-b border-zinc-800 bg-zinc-900/90 flex items-center justify-between px-2.5 gap-1.5 text-[9.5px] font-bold text-emerald-300';
@@ -18581,7 +19438,7 @@
                         const audioTrack = document.createElement('div');
                         audioTrack.className = 'h-9 shrink-0 border-b border-zinc-800/70 relative bg-emerald-950/15 flex items-center';
                         audioTrack.innerHTML = `
-                            <div class="absolute top-1.5 bottom-1.5 left-0 rounded-md bg-emerald-600/35 border border-emerald-400/50 flex items-center px-2 overflow-hidden pointer-events-none" style="width:${vidDuration * pxPerSec}px;">
+                            <div class="absolute top-1.5 bottom-1.5 left-0 rounded-md bg-emerald-600/35 border border-emerald-400/50 flex items-center px-2 overflow-hidden pointer-events-none" style="width:${getTotalCompDuration() * pxPerSec}px;">
                                 <div class="w-full h-3 opacity-65" style="background-image: repeating-linear-gradient(90deg, #34d399 0px, #34d399 2px, transparent 2px, transparent 5px);"></div>
                             </div>
                         `;
@@ -18599,6 +19456,7 @@
                 const captureAeSnapshot = () => JSON.stringify({
                     vidDuration,
                     bgSlideTimeline: cardData.groups.__bgSlideTimeline__ || {},
+                    outroConfig: cardData.groups.__outroConfig__ || null,
                     tracks: currentTracks.map(t => ({
                         layerId: t.layerId,
                         cleanName: t.cleanName,
@@ -18625,6 +19483,10 @@
                     const snap = JSON.parse(snapJson);
                     if (snap.vidDuration) setTimelineVidDuration(snap.vidDuration);
                     cardData.groups.__bgSlideTimeline__ = JSON.parse(JSON.stringify(snap.bgSlideTimeline || { slides: {} }));
+                    if (snap.outroConfig) cardData.groups.__outroConfig__ = JSON.parse(JSON.stringify(snap.outroConfig));
+                    else delete cardData.groups.__outroConfig__;
+                    rebuildAeOutroPreviewStage();
+                    if (typeof refreshOutroLinksUI === 'function') refreshOutroLinksUI();
                     if (Array.isArray(snap.tracks)) {
                         snap.tracks.forEach(savedTr => {
                             const match = currentTracks.find(ct => (ct.layerId && ct.layerId === savedTr.layerId) || ct.cleanName === savedTr.cleanName);
@@ -18673,6 +19535,7 @@
                 activeTimelineSaveHandler = () => {
                     currentTracks.forEach(tr => syncTrackRecordToCard(cardData, tr));
                     closeTimelineCleanly();
+                    if (typeof refreshOutroLinksUI === 'function') refreshOutroLinksUI();
                     if (selectedPreviewCards.length > 0) updateEditorPanelBasedOnSelection();
                     else renderEditorPanelLocal(groupedInputs, root.querySelector('.left-panel-title')?.innerText || `Şablon: ${cardData.frameName}`);
                     queueSave();
@@ -18767,7 +19630,7 @@
                 let isScrubbingRuler = false;
                 const scrubToClientX = (clientX) => {
                     const rect = timelineRuler.getBoundingClientRect();
-                    const relX = Math.max(0, Math.min(clientX - rect.left, vidDuration * pxPerSec));
+                    const relX = Math.max(0, Math.min(clientX - rect.left, getTotalCompDuration() * pxPerSec));
                     const targetSec = relX / pxPerSec;
                     seekAeCompToTime(targetSec, true);
                 };
@@ -18871,7 +19734,7 @@
                 if (aeNextFrameBtn) {
                     aeNextFrameBtn.onclick = () => {
                         aeStopActivePlayback(false);
-                        seekAeCompToTime(Math.min(vidDuration, aeCurrentTime + (1 / fps)), true);
+                        seekAeCompToTime(Math.min(getTotalCompDuration(), aeCurrentTime + (1 / fps)), true);
                     };
                 }
                 if (aeLoopBtn) {
@@ -18897,7 +19760,7 @@
                     }
                     if (snippetRafId) { cancelAnimationFrame(snippetRafId); snippetRafId = null; }
                     currentTracks.forEach(tr => syncTrackRecordToCard(cardData, tr));
-                    if (aeCurrentTime >= vidDuration - 0.08) {
+                    if (aeCurrentTime >= getTotalCompDuration() - 0.08) {
                         aeCurrentTime = 0;
                     }
                     aeIsPlaying = true;
@@ -18928,14 +19791,15 @@
                         const dt = ((nowTs - lastFrameTs) / 1000) * aePlaybackRate;
                         lastFrameTs = nowTs;
                         let nextTime = aeCurrentTime + dt;
+                        const curTotDur = getTotalCompDuration();
 
-                        if (nextTime >= vidDuration) {
+                        if (nextTime >= curTotDur) {
                             if (aeIsLooping) {
                                 nextTime = 0;
                                 if (bgVideoEl) { try { bgVideoEl.currentTime = 0; } catch (e) {} }
                                 if (aeAudioPlayer) { try { aeAudioPlayer.currentTime = 0; } catch (e) {} }
                             } else {
-                                seekAeCompToTime(vidDuration, false);
+                                seekAeCompToTime(curTotDur, false);
                                 aeStopActivePlayback(false);
                                 return;
                             }
@@ -18955,6 +19819,26 @@
                         timelinePlayBtn.click();
                     }
                 }, 140);
+
+                // Eğer sahnede henüz hiç -OUTRO frame yoksa (eski önbellekten açıldıysa) Figma'dan otomatik kontrol et ve canlı bağla!
+                if (!isEditingOutroFrame && typeof syncLatestOutroFramesFromFigma === 'function') {
+                    const hasRealOutroInStage = frameWrappers.some(fw => fw && (fw.isOutro || (window.isOutroFrameName && window.isOutroFrameName(fw.name))));
+                    if (!hasRealOutroInStage) {
+                        syncLatestOutroFramesFromFigma(false, false).then(res => {
+                            if (!timelineModal.classList.contains('open')) return;
+                            if (res && res.outroNames && res.outroNames.length > 0) {
+                                const oc = cardData.groups.__outroConfig__;
+                                if (oc && oc.mode === 'manual' && oc.frameName && !(window.isOutroFrameName && window.isOutroFrameName(oc.frameName))) {
+                                    cardData.groups.__outroConfig__ = Object.assign({}, oc, { mode: 'auto', frameName: null });
+                                }
+                                rebuildAeOutroPreviewStage();
+                                renderTimeline(false);
+                                seekAeCompToTime(aeCurrentTime, false);
+                                window.showToast && window.showToast(`🎬 Figma'dan Outro sahneleri otomatik yüklendi: ${res.outroNames.join(', ')}`, 'success');
+                            }
+                        }).catch(() => {});
+                    }
+                }
 
                 // Hazır Koreografi Şablonları (24 Pro After Effects Koreografi Preseti — Giriş + Vurgu + Çıkış Senkron)
                 if (timelineChoreoSelect) {
@@ -21517,6 +22401,10 @@
                         state.__bgSlideTimeline__ = JSON.parse(JSON.stringify(groupsObj.__bgSlideTimeline__ || {}));
                         continue;
                     }
+                    if (key === '__outroConfig__') {
+                        state.__outroConfig__ = JSON.parse(JSON.stringify(groupsObj.__outroConfig__ || {}));
+                        continue;
+                    }
                     if (key.startsWith('__')) continue;
                     const g = groupsObj[key];
                     if (!g || typeof g !== 'object') continue;
@@ -21661,6 +22549,11 @@
                     targetGroupsObj.__bgSlideTimeline__ = JSON.parse(JSON.stringify(savedState.__bgSlideTimeline__));
                 } else {
                     delete targetGroupsObj.__bgSlideTimeline__;
+                }
+                if (savedState.__outroConfig__) {
+                    targetGroupsObj.__outroConfig__ = JSON.parse(JSON.stringify(savedState.__outroConfig__));
+                } else {
+                    delete targetGroupsObj.__outroConfig__;
                 }
                 const matchedFw = frameWrappers.find(fw => root.allFrameGroups && root.allFrameGroups[fw.name] === targetGroupsObj) || null;
                 const domWrapper = (wrapperScope && wrapperScope.classList && wrapperScope.classList.contains('preview-wrapper'))
@@ -22008,7 +22901,7 @@
 
                 // Şablon Modunda Çoğaltılan / Silinen Ölçüleri Senkronize Et (Undo / Redo / Preset / .gks Desteği)
                 if (!state.isBatchMode && Array.isArray(state.templateFramesMeta) && state.templateFramesMeta.length > 0 && typeof syncTemplateFramesFromMeta === 'function') {
-                    syncTemplateFramesFromMeta(state.templateFramesMeta);
+                    syncTemplateFramesFromMeta(state.templateFramesMeta, Boolean(root._isApplyingInitialRestore));
                 }
 
                 if (state.__multiFrameWorkspace__) {
@@ -22443,6 +23336,17 @@
                             }
                             renderEditorPanelLocal(groupedInputs, `Şablon: ${activeFw.name}`);
                         }
+                    }
+
+                    // Kayıtlı proje/oturum yüklendikten sonra Figma'da yeni eklenmiş -OUTRO sahneleri varsa arka planda sessizce çekip bağla!
+                    if (typeof syncLatestOutroFramesFromFigma === 'function') {
+                        setTimeout(() => {
+                            syncLatestOutroFramesFromFigma(false, false).then(res => {
+                                if (res && res.addedCount > 0) {
+                                    window.showToast && window.showToast(`🎬 Figma'dan ${res.addedCount} yeni Outro sahnesi otomatik eklendi (${res.outroNames.join(', ')})!`, 'success');
+                                }
+                            }).catch(() => {});
+                        }, 400);
                     }
 
                     // 8) Görünüm, filtre, panel ve kamera (pan/zoom) durumlarını geri yükle
@@ -23867,7 +24771,7 @@
                     const vidDuration = isOutroFrame ? (parseFloat(exportOutroDurationInput?.value) || 3.0) : (parseFloat(videoDurationInput.value) || 15);
                     const w = parseInt(wrapper.style.width); const h = parseInt(wrapper.style.height); const maxImgs = parseInt(maxImagesInput.value) || 15;
                     const fpsVal = parseFloat(root.querySelector('.export-video-fps, .video-fps-select')?.value) || 30;
-                    const audioOpts = { volume: parseFloat(audioVolInput.value) || 1, fadeout: audioFadeInput.checked, outroConfig: resolveOutroConfigForFrame(frame.name, w, h) };
+                    const audioOpts = { volume: parseFloat(audioVolInput.value) || 1, fadeout: audioFadeInput.checked, outroConfig: resolveOutroConfigForFrame(frame.name, w, h, root.allFrameGroups[frame.name]) };
                     window.getFrameBgImages(wrapper, frame.name, null, root.allFrameGroups[frame.name], imageCache, maxImgs, null, localImageFiles).then(bgB64 => { window.playLivePreview(btnPreview, card, wrapper, bgB64, w, h, root.allFrameGroups[frame.name], fpsVal, vidDuration, audioOpts); });
                 });
 
@@ -23978,25 +24882,39 @@
                 return true;
             }
 
-            function syncTemplateFramesFromMeta(metaList) {
+            function syncTemplateFramesFromMeta(metaList, preserveNewFigmaFrames = false) {
                 if (!Array.isArray(metaList) || metaList.length === 0) return;
+                const sourcePool = Array.isArray(root.rawOriginalFigmaFrames) && root.rawOriginalFigmaFrames.length > 0
+                    ? root.rawOriginalFigmaFrames
+                    : availableFrames;
+
+                // Yeni eklenmiş Figma framelerini (özellikle -OUTRO framelerini) eski kayıtlı metaList yüzünden ASLA silme!
+                let effectiveMeta = metaList.slice();
+                if (preserveNewFigmaFrames) {
+                    const metaNameSet = new Set(effectiveMeta.map(m => m.name));
+                    sourcePool.forEach(origF => {
+                        if (origF && origF.name && !metaNameSet.has(origF.name)) {
+                            effectiveMeta.push({ name: origF.name, sourceBaseName: origF.name, isClonedFrame: false, enabled: true });
+                            metaNameSet.add(origF.name);
+                        }
+                    });
+                }
+
                 const currentNames = availableFrames.map(f => f.name).join('||');
-                const targetNames = metaList.map(m => m.name).join('||');
+                const targetNames = effectiveMeta.map(m => m.name).join('||');
                 if (currentNames === targetNames) {
-                    metaList.forEach(m => {
+                    effectiveMeta.forEach(m => {
                         const fw = frameWrappers.find(w => w.name === m.name);
                         if (fw && fw.enabled !== (m.enabled !== false)) {
                             const tBtn = previewsInnerContainer.querySelector(`.base-frame-card[data-frame-name="${CSS.escape(m.name)}"] .toggle-frame-btn`);
                             if (tBtn) tBtn.click();
                         }
                     });
+                    if (typeof refreshOutroLinksUI === 'function') refreshOutroLinksUI();
                     return;
                 }
-                const sourcePool = Array.isArray(root.rawOriginalFigmaFrames) && root.rawOriginalFigmaFrames.length > 0
-                    ? root.rawOriginalFigmaFrames
-                    : availableFrames;
                 const rebuiltFrames = [];
-                metaList.forEach(m => {
+                effectiveMeta.forEach(m => {
                     const base = sourcePool.find(f => f.name === m.sourceBaseName) || availableFrames.find(f => f.name === m.name || f.name === m.sourceBaseName) || sourcePool[0];
                     if (!base) return;
                     const copyF = JSON.parse(JSON.stringify(base));
@@ -24082,7 +25000,11 @@
                     }
                 }, 250);
                 
-                if (root.initialStateToApply) { root.applyWorkspaceState(root.initialStateToApply); delete root.initialStateToApply; }
+                if (root.initialStateToApply) {
+                    root._isApplyingInitialRestore = true;
+                    try { root.applyWorkspaceState(root.initialStateToApply); } finally { root._isApplyingInitialRestore = false; }
+                    delete root.initialStateToApply;
+                }
                 root.resetHistoryBaseline();
             }
 
@@ -24418,8 +25340,11 @@
                         await window.FigmaTeamSafeClient.invalidate(fileId);
                     }
                     root._forceFigmaRefresh = true;
-                    root.initialStateToApply = root.getWorkspaceState();
-                    window.showToast('Figma tasarımı canlı yenileniyor, mevcut değişkenleriniz korunacak...', 'info');
+                    const snapBeforeRefresh = root.getWorkspaceState();
+                    // Figma'ya yeni eklenen ölçü ve -OUTRO framelerinin eski sahne listesi tarafından silinmesini önle!
+                    if (snapBeforeRefresh) delete snapBeforeRefresh.templateFramesMeta;
+                    root.initialStateToApply = snapBeforeRefresh;
+                    window.showToast('Figma tasarımı canlı yenileniyor, yeni ölçüler/Outro eklenip mevcut değişkenleriniz korunacak...', 'info');
                     loginBtn.click();
                 });
             }
@@ -26454,9 +27379,9 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
             const vidDuration = isSelfOutro ? (parseFloat(exportOutroDurationInput?.value) || 3.0) : (parseFloat(videoDurationInput.value) || 15);
             const maxImgs = parseInt(maxImagesInput.value) || 15;
             const fpsVal = parseFloat(root.querySelector('.export-video-fps, .video-fps-select')?.value) || 30;
-            const audioOpts = { volume: parseFloat(audioVolInput.value)||1, fadeout: audioFadeInput.checked, outroConfig: resolveOutroConfigForFrame(name, width, height) };
             const webhookUrl = webhookUrlInput.value;
             const frameGroups = (root.allFrameGroups && root.allFrameGroups[name]) ? root.allFrameGroups[name] : groupedInputs;
+            const audioOpts = { volume: parseFloat(audioVolInput.value)||1, fadeout: audioFadeInput.checked, outroConfig: resolveOutroConfigForFrame(name, width, height, frameGroups) };
 
             if (format === 'webm' || format === 'mp4') { 
                 const audioProceed = await window.checkAudioBeforeVideoRender(root, format);
@@ -26542,7 +27467,7 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
                         try {
                             const bgB64 = await window.getFrameBgImages(wr, fw.name, null, frameGroups, imageCache, maxImgs, null, localImageFiles);
                             const fwW = parseInt(wr.style.width), fwH = parseInt(wr.style.height);
-                            const frameAudioOpts = { ...audioOpts, outroConfig: resolveOutroConfigForFrame(fw.name, fwW, fwH) };
+                            const frameAudioOpts = { ...audioOpts, outroConfig: resolveOutroConfigForFrame(fw.name, fwW, fwH, frameGroups) };
                             const blob = await window.createVideoFromElement(wr, bgB64, fwW, fwH, frameGroups, fpsVal, vidDuration, "Şablon", fw.name, format, frameAudioOpts, webhookUrl); 
                             await window.saveOutput(dest, `${safeName}.${format}`, blob, zip, renderReport);
                         } catch(e) {
@@ -28207,7 +29132,7 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
                 const dur = parseFloat(videoDurationInput.value) || 15;
                 const fpsVal = parseFloat(root.querySelector('.export-video-fps, .video-fps-select')?.value) || 30;
                 const maxImgs = parseInt(maxImagesInput.value) || 15;
-                const audioOpts = { volume: parseFloat(audioVolInput.value) || 1, fadeout: audioFadeInput.checked, outroConfig: resolveOutroConfigForFrame(fw.name, w, h) };
+                const audioOpts = { volume: parseFloat(audioVolInput.value) || 1, fadeout: audioFadeInput.checked, outroConfig: resolveOutroConfigForFrame(fw.name, w, h, cardData.groups) };
                 window.getFrameBgImages(wr, fw.name, cardData.rowData, cardData.groups, imageCache, maxImgs, cardData.rawHotelName || cardData.hotelName, localImageFiles).then(bgB64 => {
                     window.playLivePreview(btnPlay, card, wr, bgB64, w, h, cardData.groups, fpsVal, dur, audioOpts);
                 });
@@ -28263,7 +29188,7 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
                 const pattern = namingPatternSelect ? namingPatternSelect.value : '{otel}_{olcu}';
                 const outFileName = window.formatExportFileName(pattern, displayName, fw.name, format, 1, { rawHotelName: cardData.rawHotelName, mediaSlot: cardData.mediaSlot }).replace(/\//g, '_');
                 const baseSafeName = outFileName.substring(0, outFileName.lastIndexOf('.')) || `${displayName}_${fw.name}`;
-                const audioOpts = { volume: parseFloat(audioVolInput.value) || 1, fadeout: audioFadeInput.checked, outroConfig: resolveOutroConfigForFrame(fw.name, width, height) };
+                const audioOpts = { volume: parseFloat(audioVolInput.value) || 1, fadeout: audioFadeInput.checked, outroConfig: resolveOutroConfigForFrame(fw.name, width, height, cardData.groups) };
                 const webhookUrl = webhookUrlInput.value;
 
                 try {
@@ -29104,7 +30029,7 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
                             prefetchUpcomingCardImages(cardItems, idx + 1, 3);
                             mat = await materializeOffscreenCardForExport(item);
                             const bgB64 = await window.getFrameBgImages(mat.wr, item.frameName, item.rowData, mat.exportGroups, imageCache, maxImgs, item.rawHotelName || item.hotelName, localImageFiles);
-                            const itemAudioOpts = { ...audioOpts, outroConfig: resolveOutroConfigForFrame(item.frameName, mat.w, mat.h) };
+                            const itemAudioOpts = { ...audioOpts, outroConfig: resolveOutroConfigForFrame(item.frameName, mat.w, mat.h, mat.exportGroups) };
                             const blob = await window.createVideoFromElement(mat.wr, bgB64, mat.w, mat.h, mat.exportGroups, fpsVal, dur, item.hotelName, item.frameName, format, itemAudioOpts, webhookUrl);
                             await window.saveOutput(dest, outFilePath, blob, zip, renderReport);
                         } catch (e) {
@@ -29295,7 +30220,7 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
                         mat = await materializeOffscreenCardForExport(vItem);
                         if (format === 'webm' || format === 'mp4') {
                             const bgB64 = await window.getFrameBgImages(mat.wr, vItem.frameName, vItem.rowData, mat.exportGroups, imageCache, maxImgs, vItem.rawHotelName || vItem.hotelName, localImageFiles);
-                            const vAudioOpts = { ...audioOpts, outroConfig: resolveOutroConfigForFrame(vItem.frameName, mat.w, mat.h) };
+                            const vAudioOpts = { ...audioOpts, outroConfig: resolveOutroConfigForFrame(vItem.frameName, mat.w, mat.h, mat.exportGroups) };
                             const blob = await window.createVideoFromElement(mat.wr, bgB64, mat.w, mat.h, mat.exportGroups, fpsVal, dur, vItem.hotelName, vItem.frameName, format, vAudioOpts, webhookUrl);
                             await window.saveOutput(dest, outFilePath, blob, zip, renderReport);
                         } else {
