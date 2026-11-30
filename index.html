@@ -1574,6 +1574,92 @@
             box-shadow: 0 14px 34px -8px rgba(15, 23, 42, 0.14) !important;
         }
 
+        /* V66 ŞABLON DİZİLİMİ AYNASI & OTEL BAZLI GRUPLU SAHNE MOTORU */
+        .previews-inner-container.tpl-align-row {
+            flex-direction: row !important;
+            flex-wrap: nowrap !important;
+            align-items: flex-start !important;
+            justify-content: flex-start !important;
+            width: max-content !important;
+            min-width: 100%;
+        }
+        .previews-inner-container.tpl-align-col {
+            flex-direction: column !important;
+            flex-wrap: nowrap !important;
+            align-items: center !important;
+            justify-content: flex-start !important;
+        }
+        .previews-inner-container.batch-mirrored-stage {
+            width: max-content !important;
+            min-width: 100%;
+            gap: 2.25rem !important;
+            padding: 2rem 2.5rem 10rem !important;
+        }
+        .previews-inner-container.batch-mirrored-stage.batch-hotels-col-stack {
+            flex-direction: column !important;
+            flex-wrap: nowrap !important;
+            align-items: flex-start !important;
+            justify-content: flex-start !important;
+        }
+        .previews-inner-container.batch-mirrored-stage.batch-hotels-row-wrap {
+            flex-direction: row !important;
+            flex-wrap: wrap !important;
+            align-items: flex-start !important;
+            justify-content: flex-start !important;
+            width: 100% !important;
+        }
+        .batch-hotel-group {
+            position: relative;
+            display: inline-flex;
+            flex-direction: column;
+            gap: 1rem;
+            padding: 1.15rem 1.35rem 1.35rem;
+            border-radius: 22px;
+            border: 1px dashed rgba(148, 163, 184, 0.42);
+            background: rgba(255, 255, 255, 0.42);
+            box-shadow: 0 10px 30px -16px rgba(15, 23, 42, 0.14);
+            flex-shrink: 0;
+            max-width: none;
+        }
+        html.dark .batch-hotel-group {
+            border-color: rgba(255, 255, 255, 0.12);
+            background: rgba(15, 23, 42, 0.34);
+            box-shadow: 0 12px 34px -16px rgba(0, 0, 0, 0.5);
+        }
+        .batch-hotel-group-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            padding-bottom: 0.55rem;
+            border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+        }
+        html.dark .batch-hotel-group-header {
+            border-bottom-color: rgba(255, 255, 255, 0.08);
+        }
+        .batch-hotel-cards-track {
+            position: relative;
+            display: flex;
+        }
+        .batch-hotel-cards-track.is-layout-horizontal {
+            flex-direction: row;
+            flex-wrap: nowrap;
+            align-items: flex-start;
+        }
+        .batch-hotel-cards-track.is-layout-vertical {
+            flex-direction: column;
+            flex-wrap: nowrap;
+            align-items: flex-start;
+        }
+        .batch-hotel-cards-track.is-layout-custom {
+            display: block;
+            position: relative;
+        }
+        .batch-hotel-cards-track.is-layout-custom > .frame-card {
+            position: absolute !important;
+            margin: 0 !important;
+        }
+
         .timeline-drawer {
             position: fixed;
             top: 20px;
@@ -10244,6 +10330,16 @@
                         <button class="toolbar-grid-tool p-1.5 rounded-xl transition-colors" title="3x3 Kompozisyon & Merkez Hizalama Izgarası (Render'da görünmez)"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9h18M3 15h18M9 3v18M15 3v18"></path></svg></button>
                         <div class="hud-divider w-px h-5 mx-0.5"></div>
                         <button class="toolbar-fit-tool py-1 px-2.5 rounded-xl transition-colors text-[10px] font-mono font-extrabold tracking-wider" title="Sahnede Ölçüleri Ekrana Sığdır">SIĞDIR</button>
+                        <div class="hud-pill-group flex items-center gap-0.5 p-0.5 rounded-xl" title="Ölçü Dizilimi (Şablon & Otel Grupları)">
+                            <button type="button" class="toolbar-align-row-tool py-1 px-2 rounded-lg text-[10px] font-bold flex items-center gap-1 text-slate-600 dark:text-zinc-300 hover:bg-white dark:hover:bg-white/15 hover:text-blue-600 dark:hover:text-blue-400 transition-all" title="Ölçüleri Yan Yana Diz (Toplu Önizlemede de Her Otel Yan Yana Dizilir)">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 5h4v14H4V5zm6 0h4v14h-4V5zm6 0h4v14h-4V5z"></path></svg>
+                                <span>Yan Yana</span>
+                            </button>
+                            <button type="button" class="toolbar-align-col-tool py-1 px-2 rounded-lg text-[10px] font-bold flex items-center gap-1 text-slate-600 dark:text-zinc-300 hover:bg-white dark:hover:bg-white/15 hover:text-blue-600 dark:hover:text-blue-400 transition-all" title="Ölçüleri Alt Alta Diz (Toplu Önizlemede de Her Otel Alt Alta Dizilir)">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 4h14v4H5V4zm0 6h14v4H5v-4zm0 6h14v4H5v-4z"></path></svg>
+                                <span>Alt Alta</span>
+                            </button>
+                        </div>
                         <button class="toolbar-reset-layout-tool py-1 px-2 rounded-xl transition-colors text-[10px] font-bold flex items-center gap-1" title="Serbest Taşınan Ölçüleri Düzenli Izgaraya Hizala">
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path></svg>
                             <span>Hizala</span>
@@ -14154,16 +14250,27 @@
                 viewListBtn.className = 'p-1.5 rounded-lg text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white transition-colors';
                 resetStageCardPositions(false, false);
                 panZoomState.x = 0; panZoomState.y = 0; panZoomState.scale = 1;
-                fitPreviewToScreenLocal();
+                if (generatedPreviewItems.length > 0) {
+                    filterPreviewCards();
+                } else {
+                    fitPreviewToScreenLocal();
+                    captureTemplateStageLayout();
+                }
                 updateTransform(true);
             });
             viewListBtn.addEventListener('click', () => {
                 previewsInnerContainer.classList.add('list-view');
+                previewsInnerContainer.classList.remove('tpl-align-row', 'tpl-align-col');
                 viewListBtn.className = 'p-1.5 rounded-lg bg-white dark:bg-white/20 text-blue-600 dark:text-blue-400 shadow-2xs transition-colors';
                 viewGridBtn.className = 'p-1.5 rounded-lg text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white transition-colors';
                 resetStageCardPositions(false, false);
                 panZoomState.x = 0; panZoomState.y = 0; panZoomState.scale = 1;
-                fitPreviewToScreenLocal();
+                if (generatedPreviewItems.length > 0) {
+                    filterPreviewCards();
+                } else {
+                    fitPreviewToScreenLocal();
+                    captureTemplateStageLayout();
+                }
                 updateTransform(true);
             });
 
@@ -14216,14 +14323,264 @@
             const stageMarqueeBox = root.querySelector('.stage-marquee-box');
             const stageMarqueeBadge = stageMarqueeBox ? stageMarqueeBox.querySelector('.stage-marquee-badge') : null;
             const tbResetLayoutTool = root.querySelector('.toolbar-reset-layout-tool');
+            const tbAlignRowTool = root.querySelector('.toolbar-align-row-tool');
+            const tbAlignColTool = root.querySelector('.toolbar-align-col-tool');
             let stageMarqueeState = null;
             let stageCardDragState = null;
             let stageCardZCounter = 25;
             let justFinishedStageInteraction = false;
+            root.templateStageLayout = null;
 
             function markStageInteractionFinished() {
                 justFinishedStageInteraction = true;
                 setTimeout(() => { justFinishedStageInteraction = false; }, 60);
+            }
+
+            // V66: Kartın doğrudan sahne (previewsInnerContainer) içindeki gerçek koordinatını hesaplar (Otel grupları içinde de %100 doğru!)
+            function getCardStageOrigin(cardEl) {
+                let left = 0, top = 0;
+                let el = cardEl;
+                while (el && el !== previewsInnerContainer && el !== document.body && el !== document.documentElement) {
+                    left += el.offsetLeft || 0;
+                    top += el.offsetTop || 0;
+                    el = el.offsetParent;
+                }
+                return { left, top };
+            }
+
+            // V66 ŞABLON DİZİLİM AYNASI: Kullanıcının Şablon Modunda ölçüleri nasıl dizdiğini (Yan Yana / Alt Alta / Özel 2D) tam olarak yakalar
+            function captureTemplateStageLayout() {
+                if (!previewsInnerContainer || generatedPreviewItems.length > 0) return root.templateStageLayout;
+                const tplCards = Array.from(previewsInnerContainer.querySelectorAll('.base-frame-card')).filter(c => {
+                    if (c.style.display === 'none') return false;
+                    const fn = c.dataset.frameName || '';
+                    const fw = frameWrappers.find(f => f.name === fn);
+                    if (fw && (!fw.enabled || fw.isOutro)) return false;
+                    return Boolean(fn);
+                });
+                if (tplCards.length === 0) return root.templateStageLayout;
+
+                const rects = tplCards.map(c => {
+                    const origin = getCardStageOrigin(c);
+                    const sx = parseFloat(c.dataset.stageX) || 0;
+                    const sy = parseFloat(c.dataset.stageY) || 0;
+                    const x = origin.left + sx;
+                    const y = origin.top + sy;
+                    const w = Math.max(40, c.offsetWidth || 320);
+                    const h = Math.max(40, c.offsetHeight || 320);
+                    return {
+                        frameName: c.dataset.frameName,
+                        x, y, w, h,
+                        cx: x + w / 2,
+                        cy: y + h / 2,
+                        stageX: sx,
+                        stageY: sy
+                    };
+                });
+
+                const rawStageOffsets = {};
+                rects.forEach(r => { rawStageOffsets[r.frameName] = { stageX: r.stageX, stageY: r.stageY }; });
+
+                const minX = Math.min(...rects.map(r => r.x));
+                const minY = Math.min(...rects.map(r => r.y));
+                const maxX = Math.max(...rects.map(r => r.x + r.w));
+                const maxY = Math.max(...rects.map(r => r.y + r.h));
+                const groupW = Math.max(100, Math.round(maxX - minX));
+                const groupH = Math.max(100, Math.round(maxY - minY));
+
+                const isList = previewsInnerContainer.classList.contains('list-view');
+                const isExplicitRow = previewsInnerContainer.classList.contains('tpl-align-row');
+                const isExplicitCol = previewsInnerContainer.classList.contains('tpl-align-col');
+
+                const checkSingleRowHorizontal = (list) => {
+                    if (list.length < 2) return false;
+                    const sorted = [...list].sort((a, b) => a.cx - b.cx);
+                    for (let i = 0; i < sorted.length - 1; i++) {
+                        const a = sorted[i], b = sorted[i + 1];
+                        const hOverlap = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+                        if (hOverlap > Math.min(a.w, b.w) * 0.35) return false;
+                        const vOverlap = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+                        if (vOverlap < Math.min(a.h, b.h) * 0.22) return false;
+                    }
+                    // Herhangi iki kart birbirinin tamamen üstünde/altında olmamalı
+                    for (let i = 0; i < sorted.length; i++) {
+                        for (let j = i + 1; j < sorted.length; j++) {
+                            const a = sorted[i], b = sorted[j];
+                            const hOverlap = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+                            const vOverlap = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+                            if (hOverlap > Math.min(a.w, b.w) * 0.4 && vOverlap <= 0) return false;
+                        }
+                    }
+                    return true;
+                };
+
+                const checkSingleColumnVertical = (list) => {
+                    if (list.length < 2) return false;
+                    const sorted = [...list].sort((a, b) => a.cy - b.cy);
+                    for (let i = 0; i < sorted.length - 1; i++) {
+                        const a = sorted[i], b = sorted[i + 1];
+                        const vOverlap = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+                        if (vOverlap > Math.min(a.h, b.h) * 0.35) return false;
+                        const hOverlap = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+                        if (hOverlap < Math.min(a.w, b.w) * 0.22) return false;
+                    }
+                    for (let i = 0; i < sorted.length; i++) {
+                        for (let j = i + 1; j < sorted.length; j++) {
+                            const a = sorted[i], b = sorted[j];
+                            const vOverlap = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+                            const hOverlap = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+                            if (vOverlap > Math.min(a.h, b.h) * 0.4 && hOverlap <= 0) return false;
+                        }
+                    }
+                    return true;
+                };
+
+                const hasAnyDrag = rects.some(r => Math.abs(r.stageX) > 2 || Math.abs(r.stageY) > 2);
+                let kind = 'custom';
+                let ordered = [];
+                let gap = 28;
+                let alignItems = 'flex-start';
+
+                if (rects.length === 1) {
+                    kind = 'single';
+                    ordered = rects;
+                } else if (isList || (!hasAnyDrag && isExplicitCol) || checkSingleColumnVertical(rects)) {
+                    kind = 'vertical';
+                    ordered = [...rects].sort((a, b) => a.cy - b.cy);
+                    const gaps = [];
+                    for (let i = 0; i < ordered.length - 1; i++) {
+                        const g = ordered[i + 1].y - (ordered[i].y + ordered[i].h);
+                        if (g > 4) gaps.push(g);
+                    }
+                    gap = gaps.length > 0 ? Math.max(16, Math.min(84, Math.round(gaps.reduce((s, v) => s + v, 0) / gaps.length))) : 28;
+                    const leftSpread = Math.max(...ordered.map(r => r.x)) - Math.min(...ordered.map(r => r.x));
+                    const centerSpread = Math.max(...ordered.map(r => r.cx)) - Math.min(...ordered.map(r => r.cx));
+                    const rightSpread = Math.max(...ordered.map(r => r.x + r.w)) - Math.min(...ordered.map(r => r.x + r.w));
+                    if (leftSpread <= 36) alignItems = 'flex-start';
+                    else if (centerSpread <= 36) alignItems = 'center';
+                    else if (rightSpread <= 36) alignItems = 'flex-end';
+                } else if ((!hasAnyDrag && isExplicitRow) || checkSingleRowHorizontal(rects)) {
+                    kind = 'horizontal';
+                    ordered = [...rects].sort((a, b) => a.cx - b.cx);
+                    const gaps = [];
+                    for (let i = 0; i < ordered.length - 1; i++) {
+                        const g = ordered[i + 1].x - (ordered[i].x + ordered[i].w);
+                        if (g > 4) gaps.push(g);
+                    }
+                    gap = gaps.length > 0 ? Math.max(16, Math.min(84, Math.round(gaps.reduce((s, v) => s + v, 0) / gaps.length))) : 28;
+                    const topSpread = Math.max(...ordered.map(r => r.y)) - Math.min(...ordered.map(r => r.y));
+                    const centerSpread = Math.max(...ordered.map(r => r.cy)) - Math.min(...ordered.map(r => r.cy));
+                    const bottomSpread = Math.max(...ordered.map(r => r.y + r.h)) - Math.min(...ordered.map(r => r.y + r.h));
+                    if (topSpread <= 36) alignItems = 'flex-start';
+                    else if (centerSpread <= 36) alignItems = 'center';
+                    else if (bottomSpread <= 36) alignItems = 'flex-end';
+                } else {
+                    kind = 'custom';
+                    ordered = [...rects].sort((a, b) => (Math.abs(a.y - b.y) > 80 ? a.y - b.y : a.x - b.x));
+                }
+
+                const slots = {};
+                ordered.forEach(r => {
+                    slots[r.frameName] = {
+                        relX: Math.round(r.x - minX),
+                        relY: Math.round(r.y - minY),
+                        w: Math.round(r.w),
+                        h: Math.round(r.h)
+                    };
+                });
+
+                root.templateStageLayout = {
+                    kind,
+                    gap,
+                    alignItems,
+                    groupW,
+                    groupH,
+                    capturedDensity: cardDensityFactor || 1.0,
+                    explicitClass: isExplicitRow ? 'tpl-align-row' : (isExplicitCol ? 'tpl-align-col' : ''),
+                    frameOrder: ordered.map(r => r.frameName),
+                    slots,
+                    rawStageOffsets
+                };
+                syncAlignToolbarButtonsUI();
+                return root.templateStageLayout;
+            }
+
+            function restoreTemplateStageLayoutOffsets() {
+                const layout = root.templateStageLayout;
+                if (!layout || !previewsInnerContainer) return;
+                previewsInnerContainer.classList.remove('tpl-align-row', 'tpl-align-col');
+                if (layout.explicitClass) previewsInnerContainer.classList.add(layout.explicitClass);
+                const offsets = layout.rawStageOffsets || {};
+                previewsInnerContainer.querySelectorAll('.base-frame-card').forEach(c => {
+                    const o = offsets[c.dataset.frameName];
+                    if (o && (o.stageX || o.stageY)) {
+                        c.dataset.stageX = String(o.stageX || 0);
+                        c.dataset.stageY = String(o.stageY || 0);
+                        c.style.transform = `translate3d(${o.stageX || 0}px, ${o.stageY || 0}px, 0)`;
+                    }
+                });
+                syncAlignToolbarButtonsUI();
+            }
+
+            function syncAlignToolbarButtonsUI() {
+                if (!tbAlignRowTool || !tbAlignColTool) return;
+                const isBatch = generatedPreviewItems.length > 0;
+                const curKind = isBatch
+                    ? (root.templateStageLayout ? root.templateStageLayout.kind : '')
+                    : (previewsInnerContainer.classList.contains('tpl-align-row')
+                        ? 'horizontal'
+                        : (previewsInnerContainer.classList.contains('tpl-align-col')
+                            ? 'vertical'
+                            : (root.templateStageLayout ? root.templateStageLayout.kind : '')));
+                const baseCls = 'py-1 px-2 rounded-lg text-[10px] font-bold flex items-center gap-1 transition-all';
+                const activeCls = 'bg-white dark:bg-white/20 text-blue-600 dark:text-blue-400 shadow-2xs';
+                const idleCls = 'text-slate-600 dark:text-zinc-300 hover:bg-white dark:hover:bg-white/15 hover:text-blue-600 dark:hover:text-blue-400';
+                tbAlignRowTool.className = `toolbar-align-row-tool ${baseCls} ${curKind === 'horizontal' ? activeCls : idleCls}`;
+                tbAlignColTool.className = `toolbar-align-col-tool ${baseCls} ${curKind === 'vertical' ? activeCls : idleCls}`;
+            }
+
+            function arrangeStageCardsPreset(targetKind) {
+                if (!previewsInnerContainer) return;
+                if (generatedPreviewItems.length > 0) {
+                    const prev = root.templateStageLayout || {};
+                    const order = Array.isArray(prev.frameOrder) && prev.frameOrder.length > 0
+                        ? prev.frameOrder
+                        : frameWrappers.filter(fw => fw.enabled && !fw.isOutro).map(fw => fw.name);
+                    root.templateStageLayout = {
+                        ...prev,
+                        kind: targetKind,
+                        gap: prev.gap || 28,
+                        alignItems: prev.alignItems || 'flex-start',
+                        frameOrder: order
+                    };
+                    resetStageCardPositions(false, false);
+                    previewsInnerContainer.classList.remove('list-view');
+                    filterPreviewCards();
+                    syncAlignToolbarButtonsUI();
+                    window.showToast && window.showToast(
+                        targetKind === 'horizontal'
+                            ? 'Her otelin ölçüleri yan yana dizildi.'
+                            : 'Her otelin ölçüleri alt alta dizildi.',
+                        'success'
+                    );
+                    return;
+                }
+                // Şablon Modu: Ölçüleri tek tıkla yan yana veya alt alta diz
+                previewsInnerContainer.classList.remove('list-view', 'tpl-align-row', 'tpl-align-col');
+                previewsInnerContainer.classList.add(targetKind === 'horizontal' ? 'tpl-align-row' : 'tpl-align-col');
+                resetStageCardPositions(true, false);
+                panZoomState.x = 0; panZoomState.y = 0; panZoomState.scale = 1;
+                fitPreviewToScreenLocal();
+                requestAnimationFrame(() => {
+                    captureTemplateStageLayout();
+                    fitCameraToAllCards();
+                });
+                window.showToast && window.showToast(
+                    targetKind === 'horizontal'
+                        ? 'Şablon ölçüleri yan yana dizildi — "Sahneye Diz & Önizle" dediğinizde her otel yan yana görünecek.'
+                        : 'Şablon ölçüleri alt alta dizildi — "Sahneye Diz & Önizle" dediğinizde her otel alt alta görünecek.',
+                    'info'
+                );
             }
 
             function resetStageCardPositions(animate = true, showNotice = false) {
@@ -14288,7 +14645,10 @@
             function fitCameraToAllCards() {
                 if (!previewsOuterWrapper || !previewsInnerContainer) return;
                 const visibleCards = Array.from(previewsInnerContainer.querySelectorAll('.frame-card')).filter(c => c.style.display !== 'none');
-                const hasCustomPos = visibleCards.some(c => (parseFloat(c.dataset.stageX) || 0) !== 0 || (parseFloat(c.dataset.stageY) || 0) !== 0);
+                const hasCustomPos = visibleCards.some(c => (parseFloat(c.dataset.stageX) || 0) !== 0 || (parseFloat(c.dataset.stageY) || 0) !== 0)
+                    || previewsInnerContainer.classList.contains('tpl-align-row')
+                    || previewsInnerContainer.classList.contains('tpl-align-col')
+                    || previewsInnerContainer.classList.contains('batch-mirrored-stage');
                 if (!hasCustomPos || visibleCards.length === 0) {
                     panZoomState.scale = 1; panZoomState.x = 0; panZoomState.y = 0;
                     updateTransform(true);
@@ -14297,8 +14657,9 @@
                 }
                 let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
                 visibleCards.forEach(c => {
-                    const cx = c.offsetLeft + (parseFloat(c.dataset.stageX) || 0);
-                    const cy = c.offsetTop + (parseFloat(c.dataset.stageY) || 0);
+                    const org = getCardStageOrigin(c);
+                    const cx = org.left + (parseFloat(c.dataset.stageX) || 0);
+                    const cy = org.top + (parseFloat(c.dataset.stageY) || 0);
                     const cw = Math.max(40, c.offsetWidth);
                     const ch = Math.max(40, c.offsetHeight);
                     if (cx < minX) minX = cx;
@@ -14355,8 +14716,9 @@
 
                 let cardsMinX = Infinity, cardsMinY = Infinity, cardsMaxX = -Infinity, cardsMaxY = -Infinity;
                 const cardRects = visibleCards.map((c, idx) => {
-                    const cx = c.offsetLeft + (parseFloat(c.dataset.stageX) || 0);
-                    const cy = c.offsetTop + (parseFloat(c.dataset.stageY) || 0);
+                    const org = getCardStageOrigin(c);
+                    const cx = org.left + (parseFloat(c.dataset.stageX) || 0);
+                    const cy = org.top + (parseFloat(c.dataset.stageY) || 0);
                     const cw = Math.max(20, c.offsetWidth);
                     const ch = Math.max(20, c.offsetHeight);
                     if (cx < cardsMinX) cardsMinX = cx;
@@ -14569,11 +14931,23 @@
                 };
             }
             tbFitTool.onclick = () => { fitCameraToAllCards(); };
+            if (tbAlignRowTool) {
+                tbAlignRowTool.onclick = () => { arrangeStageCardsPreset('horizontal'); };
+            }
+            if (tbAlignColTool) {
+                tbAlignColTool.onclick = () => { arrangeStageCardsPreset('vertical'); };
+            }
             if (tbResetLayoutTool) {
                 tbResetLayoutTool.onclick = () => {
+                    if (generatedPreviewItems.length === 0) {
+                        previewsInnerContainer.classList.remove('tpl-align-row', 'tpl-align-col');
+                    }
                     resetStageCardPositions(true, true);
                     panZoomState.scale = 1; panZoomState.x = 0; panZoomState.y = 0;
                     fitPreviewToScreenLocal();
+                    if (generatedPreviewItems.length === 0) {
+                        requestAnimationFrame(() => captureTemplateStageLayout());
+                    }
                     setTimeout(() => updateTransform(true), 320);
                 };
             }
@@ -15883,8 +16257,9 @@
                     const otherRects = visibleCards
                         .filter(c => !movingSet.has(c))
                         .map(c => {
-                            const cx = c.offsetLeft + (parseFloat(c.dataset.stageX) || 0);
-                            const cy = c.offsetTop + (parseFloat(c.dataset.stageY) || 0);
+                            const org = getCardStageOrigin(c);
+                            const cx = org.left + (parseFloat(c.dataset.stageX) || 0);
+                            const cy = org.top + (parseFloat(c.dataset.stageY) || 0);
                             const cw = c.offsetWidth;
                             const ch = c.offsetHeight;
                             return { left: cx, right: cx + cw, centerX: cx + cw / 2, top: cy, bottom: cy + ch, centerY: cy + ch / 2 };
@@ -15898,14 +16273,15 @@
                         isBatchMode,
                         otherRects,
                         items: movingCards.map(c => {
+                            const org = getCardStageOrigin(c);
                             const sx = parseFloat(c.dataset.stageX) || 0;
                             const sy = parseFloat(c.dataset.stageY) || 0;
                             const matchedBatch = isBatchMode ? generatedPreviewItems.find(it => it && it.id === c.id) : null;
                             return {
                                 card: c,
                                 batchItem: matchedBatch,
-                                baseLeft: c.offsetLeft,
-                                baseTop: c.offsetTop,
+                                baseLeft: org.left,
+                                baseTop: org.top,
                                 width: c.offsetWidth,
                                 height: c.offsetHeight,
                                 startStageX: sx,
@@ -16375,6 +16751,9 @@
                     if (guideY) guideY.classList.add('hidden');
                     if (dState.hasMoved) {
                         markStageInteractionFinished();
+                        if (!dState.isBatchMode) {
+                            captureTemplateStageLayout();
+                        }
                         updateTransform(true);
                     }
                 }
@@ -23137,6 +23516,7 @@
                         webhookUrl: webhookUrlInput ? webhookUrlInput.value : '',
                         isListView: previewsInnerContainer.classList.contains('list-view'),
                         isFreeMoveMode: !!isFreeMoveMode,
+                        templateStageLayout: root.templateStageLayout || null,
                         leftCollapsed: leftPanelAside ? leftPanelAside.classList.contains('collapsed-panel') : false,
                         rightCollapsed: rightPanelAside ? rightPanelAside.classList.contains('collapsed-panel') : false,
                         activeRightTab: activeRightTabBtn ? (activeRightTabBtn.dataset.target || activeRightTabBtn.dataset.tab || 'rt-media') : 'rt-media',
@@ -23250,6 +23630,9 @@
                         if (webhookUrlInput && s.webhookUrl !== undefined) webhookUrlInput.value = s.webhookUrl;
                         if (s.isFreeMoveMode && !isFreeMoveMode && tbDragTool) tbDragTool.click();
                         if (!s.isFreeMoveMode && isFreeMoveMode && tbDragTool) tbDragTool.click();
+                        if (s.templateStageLayout && typeof s.templateStageLayout === 'object') {
+                            root.templateStageLayout = s.templateStageLayout;
+                        }
                     }
                     if (csvUrlInput && snapshot.csvUrl !== undefined) csvUrlInput.value = snapshot.csvUrl;
 
@@ -25384,6 +25767,33 @@
                 });
             }
 
+            function syncCustomHotelGroupCanvasSizes() {
+                const layout = root.templateStageLayout;
+                if (!layout || layout.kind !== 'custom' || !layout.slots || !previewsInnerContainer) return;
+                const tracks = previewsInnerContainer.querySelectorAll('.batch-hotel-cards-track.is-layout-custom');
+                if (tracks.length === 0) return;
+                const densityRatio = (cardDensityFactor || 1.0) / Math.max(0.2, layout.capturedDensity || 1.0);
+                tracks.forEach(track => {
+                    let maxRight = 100;
+                    let maxBottom = 100;
+                    const cards = Array.from(track.querySelectorAll(':scope > .frame-card'));
+                    cards.forEach(card => {
+                        const slot = layout.slots[card.dataset.frameName];
+                        if (!slot) return;
+                        const rx = Math.round(slot.relX * densityRatio);
+                        const ry = Math.round(slot.relY * densityRatio);
+                        card.style.left = `${rx}px`;
+                        card.style.top = `${ry}px`;
+                        const cw = card.offsetWidth || Math.round(slot.w * densityRatio);
+                        const ch = card.offsetHeight || Math.round(slot.h * densityRatio);
+                        if (rx + cw > maxRight) maxRight = rx + cw;
+                        if (ry + ch > maxBottom) maxBottom = ry + ch;
+                    });
+                    track.style.width = `${Math.max(120, Math.round(maxRight))}px`;
+                    track.style.height = `${Math.max(120, Math.round(maxBottom))}px`;
+                });
+            }
+
             function fitPreviewToScreenLocal() {
                 if (!previewsOuterWrapper) return; const availableW = previewsOuterWrapper.clientWidth - 80, availableH = previewsOuterWrapper.clientHeight - 80;
                 const density = cardDensityFactor || 1.0;
@@ -25400,6 +25810,7 @@
                          sc.style.width = `${Math.round(w * scale)}px`; sc.style.height = `${Math.round(h * scale)}px`; wr.style.transform = `scale(${scale})`;
                     }
                 });
+                syncCustomHotelGroupCanvasSizes();
                 requestAnimationFrame(() => updateTransform(true));
             }
             window.addEventListener('resize', fitPreviewToScreenLocal);
@@ -28627,12 +29038,16 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
         function createVirtualBatchCardDescriptor(displayName, fw, row, sourceGroups, opts = {}) {
             const uId = opts.savedId || ('card_' + Math.random().toString(36).substr(2, 9));
             const { clonedGroups, savedElementsMap } = buildCardGroupsDataModel(displayName, fw.name, row, sourceGroups, !!opts.savedId);
+            const rowIdxVal = typeof opts.rowIndex === 'number' ? opts.rowIndex : -1;
+            const slotVal = opts.mediaSlot || 1;
+            const groupKey = opts.hotelGroupKey || `${rowIdxVal}__slot${slotVal}__${displayName}`;
             return {
                 id: uId,
                 hotelName: displayName,
                 rawHotelName: opts.rawHotelName || displayName,
-                mediaSlot: opts.mediaSlot || 1,
-                rowIndex: typeof opts.rowIndex === 'number' ? opts.rowIndex : -1,
+                hotelGroupKey: groupKey,
+                mediaSlot: slotVal,
+                rowIndex: rowIdxVal,
                 overrideImageKey: opts.overrideImageKey || null,
                 overrideValue: opts.overrideValue !== undefined ? opts.overrideValue : null,
                 frameName: fw.name,
@@ -29326,6 +29741,8 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
         const selectAllMatchedCardsBtn = root.querySelector('.select-all-matched-cards-btn');
         let currentBatchPage = 1;
         let batchPageSize = 48;
+        let currentBatchTotalPages = 1;
+        let currentEffectivePageSize = 48;
 
         if (batchPageSizeSelect) {
             batchPageSizeSelect.addEventListener('change', e => {
@@ -29352,13 +29769,15 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
         }
         if (batchPageNextBtn) {
             batchPageNextBtn.addEventListener('click', () => {
-                currentBatchPage++;
-                filterPreviewCards();
+                if (currentBatchPage < currentBatchTotalPages) {
+                    currentBatchPage++;
+                    filterPreviewCards();
+                }
             });
         }
         if (batchPageLastBtn) {
             batchPageLastBtn.addEventListener('click', () => {
-                const totP = Math.max(1, Math.ceil((currentFilteredVirtualItems.length || generatedPreviewItems.length) / batchPageSize));
+                const totP = Math.max(1, currentBatchTotalPages || Math.ceil((currentFilteredVirtualItems.length || generatedPreviewItems.length) / batchPageSize));
                 if (currentBatchPage < totP) {
                     currentBatchPage = totP;
                     filterPreviewCards();
@@ -29367,7 +29786,7 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
         }
         if (batchPageJumpInput) {
             const applyJump = () => {
-                const totP = Math.max(1, Math.ceil((currentFilteredVirtualItems.length || generatedPreviewItems.length) / batchPageSize));
+                const totP = Math.max(1, currentBatchTotalPages || Math.ceil((currentFilteredVirtualItems.length || generatedPreviewItems.length) / batchPageSize));
                 const requested = parseInt(batchPageJumpInput.value, 10);
                 if (!isNaN(requested)) {
                     currentBatchPage = Math.max(1, Math.min(totP, requested));
@@ -29415,7 +29834,7 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
             }
             const idx = generatedPreviewItems.indexOf(targetItem);
             if (idx >= 0) {
-                currentBatchPage = Math.floor(idx / batchPageSize) + 1;
+                currentBatchPage = Math.floor(idx / Math.max(1, currentEffectivePageSize || batchPageSize)) + 1;
                 filterPreviewCards();
             }
         };
@@ -29509,13 +29928,24 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
         };
 
         previewBatchBtn.addEventListener('click', async () => {
-            const activeFrames = frameWrappers.filter(fw => fw.enabled && !fw.isOutro);
+            let activeFrames = frameWrappers.filter(fw => fw.enabled && !fw.isOutro);
             if (activeFrames.length === 0) return window.showToast('Görünür ölçü yok.', 'warning');
             if (selectedCsvRows.length === 0) return window.showToast('CSV satırı seçilmedi.', 'warning');
 
             // 80 Otel × 10 Görsel × 3 Ölçü = 2400 Kart niyetini doğrula (Yanlışlıkla Slayt modunda kalıp 240 kart üretilmesini önle!)
             const shouldContinue = await ensureMultiImageIntentBeforeBatch(activeFrames.length, 'preview');
             if (!shouldContinue) return;
+
+            // V66: Şablon sahnesindeki ölçü dizilimini (Yan Yana / Alt Alta / Özel 2D ve sıralama) DOM temizlenmeden ÖNCE yakala!
+            const capturedLayout = captureTemplateStageLayout();
+            if (capturedLayout && Array.isArray(capturedLayout.frameOrder) && capturedLayout.frameOrder.length > 0) {
+                const orderMap = new Map(capturedLayout.frameOrder.map((fn, idx) => [fn, idx]));
+                activeFrames = [...activeFrames].sort((a, b) => {
+                    const ia = orderMap.has(a.name) ? orderMap.get(a.name) : 9999;
+                    const ib = orderMap.has(b.name) ? orderMap.get(b.name) : 9999;
+                    return ia - ib;
+                });
+            }
 
             root.preBatchState = root.getWorkspaceState();
             const origHtml = previewBatchBtn.innerHTML;
@@ -29525,6 +29955,7 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
 
             activePageMediaToken++;
             generatedPreviewItems.forEach(it => unmountVirtualBatchCard(it));
+            previewsInnerContainer.classList.remove('tpl-align-row', 'tpl-align-col');
             previewsInnerContainer.innerHTML = '';
             generatedPreviewItems = [];
             selectedPreviewCards = [];
@@ -29544,6 +29975,7 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
                     const row = itemData.originalRow;
                     const hotelName = itemData.rawHotelName || `Satir_${i + 1}`;
                     const displayName = hotelName + (itemData.suffix ? itemData.suffix.replace('_', ' ') : '');
+                    const hotelGroupKey = `${typeof itemData.rowIndex === 'number' ? itemData.rowIndex : i}__slot${itemData.mediaSlot || 1}__${displayName}`;
 
                     for (let fw of activeFrames) {
                         const baseFrameGroups = (root.allFrameGroups && root.allFrameGroups[fw.name]) ? root.allFrameGroups[fw.name] : groupedInputs;
@@ -29574,6 +30006,7 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
 
                         const desc = createVirtualBatchCardDescriptor(displayName, fw, row, localGroups, {
                             rawHotelName: hotelName,
+                            hotelGroupKey,
                             mediaSlot: itemData.mediaSlot || 1,
                             rowIndex: itemData.rowIndex,
                             overrideImageKey: itemData.overrideImageKey || null,
@@ -29602,7 +30035,13 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
                 }
 
                 filterPreviewCards();
-                window.showToast(`🚀 ${generatedPreviewItems.length} çalışma eksiksiz olarak Sanal Sahne'ye dizildi! Sayfalar arasında sıfır kasma ile gezinebilir, düzenleyebilir ve tümünü indirebilirsiniz.`, 'success');
+                syncAlignToolbarButtonsUI();
+                const layoutLabel = capturedLayout && capturedLayout.kind === 'horizontal'
+                    ? 'Yan Yana (Şablon Dizilimi)'
+                    : (capturedLayout && capturedLayout.kind === 'vertical'
+                        ? 'Alt Alta (Şablon Dizilimi)'
+                        : (capturedLayout && capturedLayout.kind === 'custom' ? 'Özel Şablon Düzeni' : 'Standart'));
+                window.showToast(`🚀 ${generatedPreviewItems.length} çalışma, her otel ayrı blokta "${layoutLabel}" düzeniyle sahneye dizildi!`, 'success');
             } catch (err) {
                 console.error('Önizleme kartları oluşturulurken hata:', err);
                 window.showToast('Önizleme oluşturulurken bir hata oluştu: ' + (err.message || err), 'error');
@@ -29623,7 +30062,7 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
 
             // Şablon Modu (Toplu önizleme yokken)
             if (generatedPreviewItems.length === 0) {
-                previewsInnerContainer.classList.remove('batch-high-density-stage');
+                previewsInnerContainer.classList.remove('batch-high-density-stage', 'batch-mirrored-stage', 'batch-hotels-col-stack', 'batch-hotels-row-wrap');
                 const tplCards = Array.from(previewsInnerContainer.querySelectorAll('.frame-card'));
                 tplCards.forEach(card => {
                     const nameEl = card.querySelector('h3');
@@ -29640,7 +30079,7 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
                 return;
             }
 
-            // V62 SANAL SAHNE PENCERELEME MOTORU: 2400+ öğeyi bellekte <1ms içinde filtrele ve SADECE aktif sayfadaki 48 kartı DOM'a monte et!
+            // V62 + V66 SANAL SAHNE & OTEL BAZLI ŞABLON DİZİLİMİ AYNASI
             previewsInnerContainer.classList.toggle('batch-high-density-stage', generatedPreviewItems.length > 24);
             const matchedItems = [];
             for (let i = 0; i < generatedPreviewItems.length; i++) {
@@ -29653,12 +30092,59 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
             }
             currentFilteredVirtualItems = matchedItems;
 
-            const totalPages = Math.max(1, Math.ceil(matchedItems.length / batchPageSize));
-            if (currentBatchPage > totalPages) currentBatchPage = totalPages;
-            if (currentBatchPage < 1) currentBatchPage = 1;
-            const startIdx = (currentBatchPage - 1) * batchPageSize;
-            const endIdx = Math.min(matchedItems.length, startIdx + batchPageSize);
-            const pageSlice = matchedItems.slice(startIdx, endIdx);
+            const isListView = previewsInnerContainer.classList.contains('list-view');
+            const layout = root.templateStageLayout || null;
+            const uniqueMatchedFrames = new Set(matchedItems.map(it => it.frameName));
+            const useHotelGrouping = !isListView && frameFilter === 'ALL' && (uniqueMatchedFrames.size > 1 || (layout && layout.kind && layout.kind !== 'single'));
+
+            let totalPages = 1;
+            let pageSlice = [];
+            let pageHotelGroups = [];
+            let startIdx = 0;
+            let endIdx = 0;
+            let hotelIndexOffset = 0;
+
+            if (useHotelGrouping && matchedItems.length > 0) {
+                const groupMap = new Map();
+                const allGroups = [];
+                for (let i = 0; i < matchedItems.length; i++) {
+                    const it = matchedItems[i];
+                    const gKey = it.hotelGroupKey || `${typeof it.rowIndex === 'number' ? it.rowIndex : i}__slot${it.mediaSlot || 1}__${it.hotelName}`;
+                    let grp = groupMap.get(gKey);
+                    if (!grp) {
+                        grp = { key: gKey, label: it.hotelName || 'Otel', items: [] };
+                        groupMap.set(gKey, grp);
+                        allGroups.push(grp);
+                    }
+                    grp.items.push(it);
+                }
+                const avgCardsPerHotel = Math.max(1, Math.round(matchedItems.length / Math.max(1, allGroups.length)));
+                const hotelsPerPage = Math.max(1, Math.floor(batchPageSize / avgCardsPerHotel));
+                currentEffectivePageSize = hotelsPerPage * avgCardsPerHotel;
+                totalPages = Math.max(1, Math.ceil(allGroups.length / hotelsPerPage));
+                if (currentBatchPage > totalPages) currentBatchPage = totalPages;
+                if (currentBatchPage < 1) currentBatchPage = 1;
+
+                const gStart = (currentBatchPage - 1) * hotelsPerPage;
+                const gEnd = Math.min(allGroups.length, gStart + hotelsPerPage);
+                hotelIndexOffset = gStart;
+                pageHotelGroups = allGroups.slice(gStart, gEnd);
+                pageSlice = pageHotelGroups.flatMap(g => g.items);
+
+                startIdx = 0;
+                for (let gi = 0; gi < gStart; gi++) startIdx += allGroups[gi].items.length;
+                endIdx = startIdx + pageSlice.length;
+            } else {
+                currentEffectivePageSize = batchPageSize;
+                totalPages = Math.max(1, Math.ceil(matchedItems.length / batchPageSize));
+                if (currentBatchPage > totalPages) currentBatchPage = totalPages;
+                if (currentBatchPage < 1) currentBatchPage = 1;
+                startIdx = (currentBatchPage - 1) * batchPageSize;
+                endIdx = Math.min(matchedItems.length, startIdx + batchPageSize);
+                pageSlice = matchedItems.slice(startIdx, endIdx);
+            }
+            currentBatchTotalPages = totalPages;
+
             const pageSet = new Set(pageSlice);
 
             // Aktif sayfa dışındaki tüm kartları DOM'dan güvenle sökerek RAM ve GPU belleğini %100 serbest bırak!
@@ -29670,13 +30156,126 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
             }
 
             const frag = document.createDocumentFragment();
-            pageSlice.forEach(it => {
-                mountVirtualBatchCardSync(it);
-                if (it.cardEl) {
-                    it.cardEl.style.display = 'flex';
-                    frag.appendChild(it.cardEl);
-                }
-            });
+            if (useHotelGrouping && pageHotelGroups.length > 0) {
+                const effectiveKind = (layout && (layout.kind === 'horizontal' || layout.kind === 'vertical' || layout.kind === 'custom'))
+                    ? layout.kind
+                    : 'horizontal';
+                const frameOrder = (layout && Array.isArray(layout.frameOrder)) ? layout.frameOrder : [];
+                const orderRank = new Map(frameOrder.map((fn, idx) => [fn, idx]));
+                const trackGap = (layout && typeof layout.gap === 'number') ? layout.gap : 28;
+                const trackAlign = (layout && layout.alignItems) ? layout.alignItems : 'flex-start';
+
+                previewsInnerContainer.classList.add('batch-mirrored-stage');
+                const stackHotelsVertically = effectiveKind === 'horizontal' || (effectiveKind === 'custom' && (!layout || layout.groupW >= layout.groupH * 0.9));
+                previewsInnerContainer.classList.toggle('batch-hotels-col-stack', stackHotelsVertically);
+                previewsInnerContainer.classList.toggle('batch-hotels-row-wrap', !stackHotelsVertically);
+
+                const modeTagText = effectiveKind === 'horizontal'
+                    ? 'Yan Yana'
+                    : (effectiveKind === 'vertical' ? 'Alt Alta' : 'Özel Düzen');
+
+                pageHotelGroups.forEach((grp, localIdx) => {
+                    const hotelBlock = document.createElement('div');
+                    hotelBlock.className = 'batch-hotel-group';
+                    hotelBlock.dataset.hotelGroupKey = grp.key;
+
+                    const header = document.createElement('div');
+                    header.className = 'batch-hotel-group-header';
+
+                    const titleWrap = document.createElement('div');
+                    titleWrap.className = 'flex items-center gap-2 min-w-0';
+
+                    const numBadge = document.createElement('span');
+                    numBadge.className = 'px-2 py-0.5 rounded-md text-[10px] font-mono font-extrabold bg-blue-500/12 text-blue-600 dark:text-blue-400 border border-blue-500/25 shrink-0';
+                    numBadge.textContent = `#${hotelIndexOffset + localIdx + 1}`;
+
+                    const nameSpan = document.createElement('span');
+                    nameSpan.className = 'font-extrabold text-[13px] text-slate-800 dark:text-zinc-100 truncate max-w-[340px]';
+                    nameSpan.textContent = grp.label;
+                    nameSpan.title = grp.label;
+
+                    const countBadge = document.createElement('span');
+                    countBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200/70 dark:bg-white/10 text-slate-600 dark:text-zinc-300 shrink-0';
+                    countBadge.textContent = `${grp.items.length} Ölçü • ${modeTagText}`;
+
+                    titleWrap.appendChild(numBadge);
+                    titleWrap.appendChild(nameSpan);
+                    titleWrap.appendChild(countBadge);
+
+                    const selGroupBtn = document.createElement('button');
+                    selGroupBtn.type = 'button';
+                    selGroupBtn.className = 'px-2.5 py-1 rounded-lg text-[10px] font-extrabold border border-slate-300/80 dark:border-white/15 bg-white/80 dark:bg-white/5 hover:border-blue-500 hover:text-blue-600 dark:hover:text-blue-400 transition-colors shrink-0 cursor-pointer';
+                    selGroupBtn.textContent = 'Bu Oteli Seç';
+                    selGroupBtn.addEventListener('click', (ev) => {
+                        ev.stopPropagation();
+                        const allInGrpSelected = grp.items.every(item => selectedPreviewCards.some(s => s.id === item.id));
+                        if (allInGrpSelected) {
+                            const grpIds = new Set(grp.items.map(x => x.id));
+                            selectedPreviewCards = selectedPreviewCards.filter(s => !grpIds.has(s.id));
+                        } else {
+                            const exist = new Set(selectedPreviewCards.map(s => s.id));
+                            grp.items.forEach(item => { if (!exist.has(item.id)) selectedPreviewCards.push(item); });
+                        }
+                        const selIdsNow = new Set(selectedPreviewCards.map(s => s.id));
+                        previewsInnerContainer.querySelectorAll('.frame-card').forEach(c => {
+                            const isSel = selIdsNow.has(c.id);
+                            c.classList.toggle('ring-2', isSel);
+                            c.classList.toggle('ring-blue-500', isSel);
+                            c.classList.toggle('bg-blue-50', isSel);
+                            c.classList.toggle('dark:bg-blue-900/20', isSel);
+                            const cb = c.querySelector('.card-checkbox div');
+                            if (cb) cb.classList.toggle('opacity-100', isSel);
+                        });
+                        updateEditorPanelBasedOnSelection();
+                        updateTransform(true);
+                        queueSave();
+                    });
+
+                    header.appendChild(titleWrap);
+                    header.appendChild(selGroupBtn);
+                    hotelBlock.appendChild(header);
+
+                    const track = document.createElement('div');
+                    track.className = `batch-hotel-cards-track is-layout-${effectiveKind}`;
+                    if (effectiveKind === 'horizontal' || effectiveKind === 'vertical') {
+                        track.style.gap = `${trackGap}px`;
+                        track.style.alignItems = trackAlign;
+                    }
+
+                    const sortedGrpItems = [...grp.items].sort((a, b) => {
+                        const ra = orderRank.has(a.frameName) ? orderRank.get(a.frameName) : 9999;
+                        const rb = orderRank.has(b.frameName) ? orderRank.get(b.frameName) : 9999;
+                        return ra - rb;
+                    });
+
+                    sortedGrpItems.forEach(it => {
+                        mountVirtualBatchCardSync(it);
+                        if (it.cardEl) {
+                            it.cardEl.style.display = 'flex';
+                            if (effectiveKind !== 'custom') {
+                                it.cardEl.style.left = '';
+                                it.cardEl.style.top = '';
+                            }
+                            track.appendChild(it.cardEl);
+                        }
+                    });
+
+                    hotelBlock.appendChild(track);
+                    frag.appendChild(hotelBlock);
+                });
+            } else {
+                previewsInnerContainer.classList.remove('batch-mirrored-stage', 'batch-hotels-col-stack', 'batch-hotels-row-wrap');
+                pageSlice.forEach(it => {
+                    mountVirtualBatchCardSync(it);
+                    if (it.cardEl) {
+                        it.cardEl.style.display = 'flex';
+                        it.cardEl.style.left = '';
+                        it.cardEl.style.top = '';
+                        frag.appendChild(it.cardEl);
+                    }
+                });
+            }
+
             previewsInnerContainer.innerHTML = '';
             previewsInnerContainer.appendChild(frag);
 
@@ -29697,7 +30296,8 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
                 const shownStart = matchedItems.length > 0 ? startIdx + 1 : 0;
                 const shownEnd = Math.min(endIdx, matchedItems.length);
                 const filterNote = matchedItems.length !== generatedPreviewItems.length ? ` (Toplam ${generatedPreviewItems.length})` : '';
-                batchPageSummary.innerText = `Gösterilen: ${shownStart}-${shownEnd} / ${matchedItems.length} Kart${filterNote}`;
+                const hotelNote = useHotelGrouping && pageHotelGroups.length > 0 ? ` • ${pageHotelGroups.length} Otel` : '';
+                batchPageSummary.innerText = `Gösterilen: ${shownStart}-${shownEnd} / ${matchedItems.length} Kart${hotelNote}${filterNote}`;
             }
             if (batchPageJumpInput) {
                 batchPageJumpInput.value = currentBatchPage;
@@ -29719,10 +30319,23 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
                 selectAllCardsBtn.innerText = pageAllSelected ? 'Seçimi Kaldır' : 'Sayfayı Seç';
             }
 
-            // Sayfa değiştiğinde tuval kamerasını merkeze/üste hizala
+            // Sayfa değiştiğinde tuval kamerasını üste hizala ve geniş otel satırı varsa ekrana rahatça sığdır
             panZoomState.x = 0;
             panZoomState.y = 0;
             fitPreviewToScreenLocal();
+            if (useHotelGrouping && previewsOuterWrapper) {
+                requestAnimationFrame(() => {
+                    const firstGroup = previewsInnerContainer.querySelector('.batch-hotel-group');
+                    const wrapW = Math.max(300, previewsOuterWrapper.clientWidth - 72);
+                    if (firstGroup && firstGroup.offsetWidth > wrapW) {
+                        panZoomState.scale = Math.max(0.35, Math.min(1, wrapW / firstGroup.offsetWidth));
+                    } else {
+                        panZoomState.scale = 1;
+                    }
+                    updateTransform(true);
+                });
+            }
+            syncAlignToolbarButtonsUI();
         }
 
         searchInput.addEventListener('input', () => { currentBatchPage = 1; filterPreviewCards(); });
@@ -29773,7 +30386,7 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
         backToTemplateBtn.addEventListener('click', () => {
             activePageMediaToken++;
             generatedPreviewItems.forEach(it => unmountVirtualBatchCard(it));
-            previewsInnerContainer.classList.remove('batch-high-density-stage');
+            previewsInnerContainer.classList.remove('batch-high-density-stage', 'batch-mirrored-stage', 'batch-hotels-col-stack', 'batch-hotels-row-wrap');
             if (window.StageThumbPool) window.StageThumbPool.clearAll();
 
             backToTemplateBtn.classList.add('hidden'); backToTemplateBtn.classList.remove('flex');
@@ -29794,6 +30407,7 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
             if (root.preBatchState) {
                 root.applyWorkspaceState(root.preBatchState);
             }
+            restoreTemplateStageLayoutOffsets();
             if (typeof root.resetHistoryBaseline === 'function') root.resetHistoryBaseline();
             queueSave();
         });
@@ -31738,3 +32352,4 @@ const STUDIO_REMOTE_CONFIG = {
 </script>
 </body>
 </html>
+
