@@ -3658,7 +3658,7 @@
 
         window.normalizeMediaUrl = function(rawVal) {
             if (typeof rawVal !== 'string') return rawVal;
-            let s = rawVal.replace(/[\uFEFF\u200B-\u200D\u2060]/g, '').replace(/\u00A0/g, ' ').replace(/&amp;/gi, '&').trim();
+            let s = rawVal.replace(/[\uFEFF\u200B-\u200D\u2060]/g, '').replace(/\u00A0/g, ' ').trim();
             if (!s) return '';
             // Google Sheets =IMAGE("...") veya =HYPERLINK("...", "...") formüllerini ayıkla
             const formulaImg = s.match(/^=\s*(?:IMAGE|HYPERLINK)\s*\(\s*["']([^"']+)["']/i);
@@ -4487,23 +4487,20 @@
                             let resolvedB64 = (imageCache && imageCache[trimmed]) || (window.__globalImageCache && window.__globalImageCache[trimmed]) || null;
                             if (!resolvedB64) {
                                 try {
-                                    resolvedB64 = await window.fetchImageAsBase64(trimmed, imageCache, { forExport: true, priority: 'high' });
+                                    resolvedB64 = await window.fetchImageAsBase64(trimmed, imageCache);
                                 } catch (e) {
                                     if (window.StageThumbPool && window.StageThumbPool.getExistingPreviewDataUrl) {
                                         try { resolvedB64 = await window.StageThumbPool.getExistingPreviewDataUrl(trimmed); } catch (e0) {}
                                     }
                                     if (!resolvedB64 && window.StageThumbPool && window.StageThumbPool.fetchRawImageBlob) {
                                         try {
-                                            const rawBlob = await window.StageThumbPool.fetchRawImageBlob(trimmed, { forExport: true, priority: 'high' });
+                                            const rawBlob = await window.StageThumbPool.fetchRawImageBlob(trimmed);
                                             if (rawBlob) {
-                                                const safeB = (window.StudioProxyMesh && window.StudioProxyMesh.sniffValidImageBlob)
-                                                    ? await window.StudioProxyMesh.sniffValidImageBlob(rawBlob).catch(() => rawBlob)
-                                                    : rawBlob;
                                                 resolvedB64 = await new Promise((res, rej) => {
                                                     const fr = new FileReader();
                                                     fr.onloadend = () => res(fr.result);
                                                     fr.onerror = rej;
-                                                    fr.readAsDataURL(safeB);
+                                                    fr.readAsDataURL(rawBlob);
                                                 });
                                             }
                                         } catch (e2) {}
@@ -7624,21 +7621,19 @@
             return window.__sharedDecodeAudioCtx;
         };
 
-        window.loadImageSafe = function(src, timeoutMs = 6500) {
+        window.loadImageSafe = function(src, timeoutMs = 4500) {
             return new Promise(resolve => {
                 if (!src || typeof src !== 'string') { resolve(null); return; }
                 let settled = false;
                 const img = new Image();
-                if (/^https?:\/\//i.test(src)) {
-                    img.crossOrigin = 'anonymous';
-                    img.referrerPolicy = 'no-referrer';
-                }
+                img.crossOrigin = 'anonymous';
+                img.referrerPolicy = 'no-referrer';
                 img.decoding = 'async';
                 const done = (ok) => {
                     if (settled) return;
                     settled = true;
                     clearTimeout(timer);
-                    resolve(ok && (img.naturalWidth || img.width) > 0 ? img : null);
+                    resolve(ok && img.width > 0 ? img : null);
                 };
                 const timer = setTimeout(() => done(false), timeoutMs);
                 img.onload = () => done(true);
@@ -10594,30 +10589,21 @@
             return host;
         };
 
-        window.isCanvasVisuallyBlank = function(srcCanvas, opts = null) {
+        window.isCanvasVisuallyBlank = function(srcCanvas) {
             if (!srcCanvas || srcCanvas.width <= 0 || srcCanvas.height <= 0) return true;
             try {
                 const probe = window.__blankProbeCanvas || (window.__blankProbeCanvas = document.createElement('canvas'));
-                const pSize = (opts && opts.treatSolidWhiteAsBlank) ? 24 : 16;
-                probe.width = pSize;
-                probe.height = pSize;
+                probe.width = 16;
+                probe.height = 16;
                 const pCtx = probe.getContext('2d', { willReadFrequently: true });
-                pCtx.clearRect(0, 0, pSize, pSize);
-                pCtx.drawImage(srcCanvas, 0, 0, pSize, pSize);
-                const data = pCtx.getImageData(0, 0, pSize, pSize).data;
+                pCtx.clearRect(0, 0, 16, 16);
+                pCtx.drawImage(srcCanvas, 0, 0, 16, 16);
+                const data = pCtx.getImageData(0, 0, 16, 16).data;
                 let visiblePixels = 0;
-                let nonWhitePixels = 0;
                 for (let i = 0; i < data.length; i += 4) {
-                    if (data[i + 3] > 8) {
-                        visiblePixels++;
-                        if (data[i] < 250 || data[i + 1] < 250 || data[i + 2] < 250) {
-                            nonWhitePixels++;
-                        }
-                    }
+                    if (data[i + 3] > 8) visiblePixels++;
                 }
-                if (visiblePixels === 0) return true;
-                if (opts && opts.treatSolidWhiteAsBlank && nonWhitePixels === 0) return true;
-                return false;
+                return visiblePixels === 0;
             } catch (e) {
                 return false;
             }
@@ -10752,9 +10738,8 @@
             if (!cssStr || typeof cssStr !== 'string' || !cssStr.includes('url(')) return urls;
             let pos = 0;
             const len = cssStr.length;
-            const lowerCss = cssStr.toLowerCase();
             while (pos < len) {
-                const start = lowerCss.indexOf('url(', pos);
+                const start = cssStr.toLowerCase().indexOf('url(', pos);
                 if (start === -1) break;
                 let i = start + 4;
                 while (i < len && /\s/.test(cssStr[i])) i++;
@@ -10763,82 +10748,38 @@
                 let raw = '';
                 if (quote) {
                     i++;
-                    const segStart = i;
-                    let hasEscape = false;
                     while (i < len) {
                         if (cssStr[i] === '\\' && i + 1 < len) {
-                            hasEscape = true;
+                            raw += cssStr[i + 1];
                             i += 2;
                             continue;
                         }
-                        if (cssStr[i] === quote) break;
-                        i++;
+                        if (cssStr[i] === quote) { i++; break; }
+                        raw += cssStr[i++];
                     }
-                    if (!hasEscape) {
-                        raw = cssStr.slice(segStart, i);
-                    } else {
-                        for (let j = segStart; j < i; j++) {
-                            if (cssStr[j] === '\\' && j + 1 < i) {
-                                raw += cssStr[++j];
-                            } else {
-                                raw += cssStr[j];
-                            }
-                        }
-                    }
-                    if (i < len && cssStr[i] === quote) i++;
                     const closeIdx = cssStr.indexOf(')', i);
                     pos = closeIdx === -1 ? len : closeIdx + 1;
                 } else {
                     let depth = 0;
-                    const segStart = i;
-                    let hasEscape = false;
                     while (i < len) {
                         if (cssStr[i] === '\\' && i + 1 < len) {
-                            hasEscape = true;
+                            raw += cssStr[i + 1];
                             i += 2;
                             continue;
                         }
-                        if (cssStr[i] === '(') { depth++; i++; continue; }
+                        if (cssStr[i] === '(') { depth++; raw += cssStr[i++]; continue; }
                         if (cssStr[i] === ')') {
-                            if (depth === 0) break;
+                            if (depth === 0) { i++; break; }
                             depth--;
                         }
-                        i++;
+                        raw += cssStr[i++];
                     }
-                    if (!hasEscape) {
-                        raw = cssStr.slice(segStart, i);
-                    } else {
-                        for (let j = segStart; j < i; j++) {
-                            if (cssStr[j] === '\\' && j + 1 < i) raw += cssStr[++j];
-                            else raw += cssStr[j];
-                        }
-                    }
-                    if (i < len && cssStr[i] === ')') i++;
                     pos = i;
                 }
                 const cleaned = raw.trim();
                 if (cleaned) urls.push(cleaned);
             }
             return urls;
-        };
-
-        // Figma'nın linear-gradient(rgba(r,g,b,a), rgba(r,g,b,a)) düz dolgusunu veya backgroundColor rengini okur
-        window.extractFigmaSolidBgColor = function(node) {
-            if (!node) return null;
-            try {
-                const cs = window.getComputedStyle(node);
-                const bgc = cs && cs.backgroundColor;
-                if (bgc && bgc !== 'transparent' && bgc !== 'rgba(0, 0, 0, 0)') return bgc;
-                const bgImg = (node.style && (node.style.backgroundImage || node.style.background)) || (cs && cs.backgroundImage) || '';
-                if (bgImg && bgImg.includes('linear-gradient')) {
-                    const m = bgImg.match(/linear-gradient\(\s*(rgba?\([^)]+\))\s*,\s*(rgba?\([^)]+\))\s*\)/i);
-                    if (m && m[1] === m[2]) {
-                        const alphaM = m[1].match(/rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([0-9.]+)\s*\)/i);
-                        if (!alphaM || parseFloat(alphaM[1]) > 0.02) return m[1];
-                    }
-                }
-            } catch (e) {}
-            return null;
         };
 
         window.isHybridPhotoCandidate = function(el, ew, eh, frameW, frameH, rootFigmaDiv) {
@@ -10850,72 +10791,8 @@
             return isFullBleed || isTopLevelSplitPhoto;
         };
 
-        // Z-Order / Maske Korumalı Hibrit Kontrolü: Fotoğrafın arkasında veya üst kapsayıcısında opak (beyaz vb.) bir zemin varsa
-        // hibrit modda fgCanvas fotoğrafı beyazla kapatabilir — bu durumlarda fotoğraf yerinde <img> olarak pişirilir (%100 Z-Order!).
-        window.canSafelyUseHybridPhoto = function(el, ex, ey, ew, eh, frameW, frameH, rootFigmaDiv, wrapRect, safeScaleX, safeScaleY) {
-            if (!window.isHybridPhotoCandidate(el, ew, eh, frameW, frameH, rootFigmaDiv)) return false;
-            try {
-                const elCs = window.getComputedStyle(el);
-                if (elCs) {
-                    if (elCs.clipPath && elCs.clipPath !== 'none') return false;
-                    if (elCs.mixBlendMode && elCs.mixBlendMode !== 'normal') return false;
-                    const tf = (el.style && el.style.transform) || '';
-                    if (tf && tf !== 'none' && !/^scale\(-?1(?:\s*,\s*-?1)?\)$/.test(tf.trim())) return false;
-                }
-
-                const nodeHasOpaqueFill = (n) => {
-                    if (!n || n.nodeType !== 1) return false;
-                    if (n.classList && (n.classList.contains('export-exclude') || n.classList.contains('figma-canvas-selection-overlay'))) return false;
-                    const cs = window.getComputedStyle(n);
-                    if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0.02) return false;
-                    const solid = window.extractFigmaSolidBgColor(n);
-                    if (solid) return true;
-                    const bgImg = cs.backgroundImage || '';
-                    if (bgImg && bgImg !== 'none') return true;
-                    return false;
-                };
-
-                const hasOverlappingOpaqueEarlierSibling = (childNode) => {
-                    const parent = childNode && childNode.parentElement;
-                    if (!parent || !wrapRect) return false;
-                    for (let sib = parent.firstElementChild; sib && sib !== childNode; sib = sib.nextElementSibling) {
-                        if (!nodeHasOpaqueFill(sib)) continue;
-                        const sr = sib.getBoundingClientRect();
-                        if (sr.width <= 1 || sr.height <= 1) continue;
-                        const sx = (sr.left - wrapRect.left) / (safeScaleX || 1);
-                        const sy = (sr.top - wrapRect.top) / (safeScaleY || 1);
-                        const sw = sr.width / (safeScaleX || 1);
-                        const sh = sr.height / (safeScaleY || 1);
-                        const ovW = Math.min(ex + ew, sx + sw) - Math.max(ex, sx);
-                        const ovH = Math.min(ey + eh, sy + sh) - Math.max(ey, sy);
-                        if (ovW > ew * 0.15 && ovH > eh * 0.15) return true;
-                    }
-                    return false;
-                };
-
-                if (hasOverlappingOpaqueEarlierSibling(el)) return false;
-
-                let p = el.parentElement;
-                while (p && p !== rootFigmaDiv && p !== document.body) {
-                    const pcs = window.getComputedStyle(p);
-                    if (pcs) {
-                        if (parseFloat(pcs.opacity) < 0.99) return false;
-                        if (pcs.clipPath && pcs.clipPath !== 'none') return false;
-                        if (pcs.transform && pcs.transform !== 'none') return false;
-                        if ((pcs.overflow === 'hidden' || pcs.overflow === 'clip') && (parseFloat(pcs.borderRadius) || 0) > 0.5) return false;
-                        if (nodeHasOpaqueFill(p)) return false;
-                    }
-                    if (hasOverlappingOpaqueEarlierSibling(p)) return false;
-                    p = p.parentElement;
-                }
-            } catch (e) {
-                return false;
-            }
-            return true;
-        };
-
         window.ensureWrapperImagesInlined = async function(wrapperEl, effectiveScale = 1, options = null) {
-            const emptyRes = Object.assign(() => {}, { restore: () => {}, photoLayers: [], failedEditableUrls: [] });
+            const emptyRes = Object.assign(() => {}, { restore: () => {}, photoLayers: [] });
             if (!wrapperEl) return emptyRes;
             if (window.syncAutoLayoutCollapses) {
                 try { window.syncAutoLayoutCollapses(wrapperEl); } catch (e) {}
@@ -10936,14 +10813,10 @@
             const tasks = [];
             const restoreCallbacks = [];
             const photoLayers = [];
-            const failedEditableUrls = [];
 
             const blobUrlToDataUrl = async (bUrl) => {
                 const resp = await fetch(bUrl);
-                let blob = await resp.blob();
-                if (window.StudioProxyMesh && typeof window.StudioProxyMesh.sniffValidImageBlob === 'function') {
-                    try { blob = await window.StudioProxyMesh.sniffValidImageBlob(blob); } catch (e) {}
-                }
+                const blob = await resp.blob();
                 return await new Promise((res, rej) => {
                     const fr = new FileReader();
                     fr.onloadend = () => res(fr.result);
@@ -10975,28 +10848,25 @@
                 if (!httpUrl) return null;
                 let res = null;
                 try {
-                    res = await window.fetchImageAsBase64(httpUrl, window.__globalImageCache, { forExport: true, priority: 'high' });
+                    res = await window.fetchImageAsBase64(httpUrl, window.__globalImageCache);
                 } catch (e) {}
                 if (!res && window.StageThumbPool && window.StageThumbPool.getExistingPreviewDataUrl) {
                     try { res = await window.StageThumbPool.getExistingPreviewDataUrl(httpUrl); } catch (e) {}
                 }
                 if (!res && window.StageThumbPool && window.StageThumbPool.fetchRawImageBlob) {
                     try {
-                        const rawBlob = await window.StageThumbPool.fetchRawImageBlob(httpUrl, { forExport: true, priority: 'high' });
+                        const rawBlob = await window.StageThumbPool.fetchRawImageBlob(httpUrl);
                         if (rawBlob) {
-                            const safeB = (window.StudioProxyMesh && window.StudioProxyMesh.sniffValidImageBlob)
-                                ? await window.StudioProxyMesh.sniffValidImageBlob(rawBlob).catch(() => rawBlob)
-                                : rawBlob;
                             res = await new Promise((resolveR, rej) => {
                                 const fr = new FileReader();
                                 fr.onloadend = () => resolveR(fr.result);
                                 fr.onerror = rej;
-                                fr.readAsDataURL(safeB);
+                                fr.readAsDataURL(rawBlob);
                             });
                         }
                     } catch (e2) {}
                 }
-                return (res && typeof res === 'string' && res.startsWith('data:image')) ? res : null;
+                return (res && typeof res === 'string' && res.startsWith('data:')) ? res : null;
             };
 
             candidates.forEach(el => {
@@ -11009,7 +10879,7 @@
                         tasks.push((async () => {
                             try {
                                 const b64 = await blobUrlToDataUrl(src);
-                                if (b64 && b64.startsWith('data:image')) {
+                                if (b64 && b64.startsWith('data:')) {
                                     el.setAttribute('src', b64);
                                     restoreCallbacks.push(() => { el.setAttribute('src', src); });
                                     if (el.decode) { try { await el.decode(); } catch (e) {} }
@@ -11024,16 +10894,12 @@
                             try {
                                 let b64 = await resolveAnyHttpToDataUrl(src);
                                 if (!b64) b64 = tryLiveImgToDataUrl(el);
-                                if (b64 && b64.startsWith('data:image')) {
+                                if (b64 && b64.startsWith('data:')) {
                                     el.setAttribute('src', b64);
                                     restoreCallbacks.push(() => { el.setAttribute('src', src); });
                                     if (el.decode) { try { await el.decode(); } catch (e) {} }
-                                } else if (el.dataset && el.dataset.isEditableImg === 'true') {
-                                    failedEditableUrls.push(src);
                                 }
-                            } catch (e) {
-                                if (el.dataset && el.dataset.isEditableImg === 'true') failedEditableUrls.push(src);
-                            }
+                            } catch (e) {}
                         })());
                     } else if (src.startsWith('data:') && el.decode) {
                         tasks.push((async () => { try { await el.decode(); } catch (e) {} })());
@@ -11051,10 +10917,9 @@
                 const extractedUrls = window.extractCssBackgroundUrls(combinedBg);
 
                 const rawAttrUrl = (el.dataset && el.dataset.rawImageUrl) ? el.dataset.rawImageUrl.trim() : '';
-                const dataUrl = extractedUrls.find(u => u.startsWith('data:image/')) || extractedUrls.find(u => u.startsWith('data:')) || null;
+                const dataUrl = extractedUrls.find(u => u.startsWith('data:image/')) || null;
                 const blobUrl = extractedUrls.find(u => u.startsWith('blob:')) || null;
                 const httpUrl = extractedUrls.find(u => /^https?:\/\//i.test(u)) || null;
-                const isEditableImgEl = Boolean(el.dataset && el.dataset.isEditableImg === 'true');
 
                 let rawHttpUrl = '';
                 if (rawAttrUrl && /^https?:\/\//i.test(rawAttrUrl) && !dataUrl) {
@@ -11065,18 +10930,12 @@
 
                 if (!rawHttpUrl && !blobUrl && !dataUrl) return;
                 if (rawHttpUrl && window.isVideoResource(rawHttpUrl)) return;
-                if (rawHttpUrl && window.pinTemplateAssetUrl && !isEditableImgEl) {
+                if (rawHttpUrl && window.pinTemplateAssetUrl && (!el.dataset || el.dataset.isEditableImg !== 'true')) {
                     window.pinTemplateAssetUrl(rawHttpUrl);
                 }
 
                 tasks.push((async () => {
                     let resolvedB64 = dataUrl;
-                    if (resolvedB64 && !resolvedB64.startsWith('data:image/')) {
-                        try {
-                            const normRes = await blobUrlToDataUrl(resolvedB64);
-                            if (normRes && normRes.startsWith('data:image/')) resolvedB64 = normRes;
-                        } catch (e) {}
-                    }
 
                     if (!resolvedB64 && rawHttpUrl) {
                         resolvedB64 = await resolveAnyHttpToDataUrl(rawHttpUrl);
@@ -11088,45 +10947,11 @@
                         } catch (e) {}
                     }
 
-                    if (!resolvedB64 || !resolvedB64.startsWith('data:image')) {
-                        if (isEditableImgEl && rawHttpUrl) {
-                            failedEditableUrls.push(rawHttpUrl);
-                        }
-                        return;
-                    }
+                    if (!resolvedB64 || !resolvedB64.startsWith('data:')) return;
 
-                    let loadedImg = await window.loadImageSafe(resolvedB64, 9000);
-                    // Eğer ilk decode başarısızsa (örn. tarayıcıda açılmayan HEIC/AVIF veya bozuk önbellek) JPEG dönüşümüyle yeniden çek
-                    if ((!loadedImg || !(loadedImg.naturalWidth || loadedImg.width)) && rawHttpUrl) {
-                        try {
-                            const forcedBlob = window.StudioProxyMesh && await window.StudioProxyMesh.fetchImageBlob(rawHttpUrl, {
-                                forExport: true, priority: 'high', skipVault: true, forceOutput: 'jpg', maxW: 2048, quality: 92
-                            });
-                            if (forcedBlob) {
-                                const forcedDataUrl = await new Promise((res, rej) => {
-                                    const fr = new FileReader();
-                                    fr.onloadend = () => res(fr.result);
-                                    fr.onerror = rej;
-                                    fr.readAsDataURL(forcedBlob);
-                                });
-                                if (forcedDataUrl && forcedDataUrl.startsWith('data:image')) {
-                                    const retryImg = await window.loadImageSafe(forcedDataUrl, 9000);
-                                    if (retryImg && (retryImg.naturalWidth || retryImg.width) > 0) {
-                                        resolvedB64 = forcedDataUrl;
-                                        loadedImg = retryImg;
-                                    }
-                                }
-                            }
-                        } catch (e) {}
-                    }
+                    const loadedImg = await window.loadImageSafe(resolvedB64, 5000);
                     if (loadedImg && loadedImg.decode) {
                         try { await loadedImg.decode(); } catch (e) {}
-                    }
-                    if (!loadedImg || !(loadedImg.naturalWidth || loadedImg.width)) {
-                        if (isEditableImgEl && rawHttpUrl) {
-                            failedEditableUrls.push(rawHttpUrl);
-                        }
-                        return;
                     }
 
                     const prevBg = el.style.background;
@@ -11150,42 +10975,39 @@
                     const ew = eRect.width > 0 ? (eRect.width / safeScaleX) : (parseFloat(el.style.width) || wWidth);
                     const eh = eRect.height > 0 ? (eRect.height / safeScaleY) : (parseFloat(el.style.height) || wHeight);
 
-                    const canUseHybrid = Boolean(
-                        skipHybridBake &&
-                        window.canSafelyUseHybridPhoto(el, ex, ey, ew, eh, hybridFrameW, hybridFrameH, rootFigmaDivForHybrid, wrapRect, safeScaleX, safeScaleY)
-                    );
-
-                    photoLayers.push({
-                        el,
-                        img: loadedImg,
-                        x: ex, y: ey, w: ew, h: eh,
-                        bgSize: effBgSize,
-                        bgPos: effBgPos,
-                        bgImage: effBgImgForGrad,
-                        filter: el.style.filter || (cs && cs.filter) || 'none',
-                        borderRadius: effBorderRadius,
-                        opacity: Number.isFinite(effOpacity) ? effOpacity : 1,
-                        canHybrid: canUseHybrid
-                    });
-
-                    // HİBRİT TURBO YOL: Yalnızca Z-Order ve maske açısından %100 güvenli arka plan fotoğrafları doğrudan 2D GPU Canvas'a çizilir!
-                    if (canUseHybrid) {
-                        el.style.background = 'none';
-                        el.style.backgroundColor = 'transparent';
-                        el.style.backgroundImage = 'none';
-                        restoreCallbacks.push(() => {
-                            el.style.background = prevBg;
-                            el.style.backgroundColor = prevBgColor;
-                            el.style.backgroundImage = prevBgImg;
-                            el.style.backgroundSize = prevBgSize;
-                            el.style.backgroundPosition = prevBgPos;
+                    if (loadedImg && (loadedImg.naturalWidth || loadedImg.width) > 0) {
+                        photoLayers.push({
+                            el,
+                            img: loadedImg,
+                            x: ex, y: ey, w: ew, h: eh,
+                            bgSize: effBgSize,
+                            bgPos: effBgPos,
+                            bgImage: effBgImgForGrad,
+                            filter: el.style.filter || (cs && cs.filter) || 'none',
+                            borderRadius: effBorderRadius,
+                            opacity: Number.isFinite(effOpacity) ? effOpacity : 1
                         });
-                        return;
+
+                        // HİBRİT TURBO YOL: Bu fotoğraf doğrudan 2D GPU Canvas'a çizilecek!
+                        // 1920px ara bakeCanvas + senkron toDataURL + dev Base64 <foreignObject> serileştirmesini %100 atla (2x-3x hız + %60 daha az RAM!)
+                        if (skipHybridBake && window.isHybridPhotoCandidate(el, ew, eh, hybridFrameW, hybridFrameH, rootFigmaDivForHybrid)) {
+                            el.style.background = 'none';
+                            el.style.backgroundColor = 'transparent';
+                            el.style.backgroundImage = 'none';
+                            restoreCallbacks.push(() => {
+                                el.style.background = prevBg;
+                                el.style.backgroundColor = prevBgColor;
+                                el.style.backgroundImage = prevBgImg;
+                                el.style.backgroundSize = prevBgSize;
+                                el.style.backgroundPosition = prevBgPos;
+                            });
+                            return;
+                        }
                     }
 
                     // Yaprak fotoğraf katmanlarını (el.children.length === 0) doğrudan önceden kırpılmış & decode edilmiş gerçek <img> olarak göm!
-                    // Bu sayede macOS Safari/WebKit ve Chrome'da SVG <foreignObject> içindeki CSS background-image düşmesi / siyah-beyaz çıkma sorunu %100 ortadan kalkar!
-                    if (el.children.length === 0 && ew >= 2 && eh >= 2) {
+                    // Bu sayede macOS Safari/WebKit ve Chrome'da SVG <foreignObject> içindeki CSS background-image düşmesi / siyah çıkma sorunu %100 ortadan kalkar!
+                    if (loadedImg && el.children.length === 0 && ew >= 2 && eh >= 2) {
                         try {
                             const bakeScale = Math.min(2, Math.max(1, effectiveScale || 1));
                             const maxDim = 1920;
@@ -11199,8 +11021,8 @@
                             bCtx.imageSmoothingEnabled = true;
                             bCtx.imageSmoothingQuality = 'high';
                             window.drawCssBackgroundPhotoToCanvas(bCtx, loadedImg, 0, 0, cw, ch, effBgSize, effBgPos, effBgImgForGrad, 0);
-                            const isPng = resolvedB64.startsWith('data:image/png') || resolvedB64.startsWith('data:image/webp') || resolvedB64.startsWith('data:image/svg') || String(effBgSize).toLowerCase().includes('contain');
-                            const bakedUrl = bakeCanvas.toDataURL(isPng ? 'image/png' : 'image/jpeg', 0.92);
+                            const isPng = resolvedB64.startsWith('data:image/png') || resolvedB64.startsWith('data:image/webp') || resolvedB64.startsWith('data:image/svg');
+                            const bakedUrl = bakeCanvas.toDataURL(isPng ? 'image/png' : 'image/jpeg', 0.90);
                             window.releaseCanvasMemory(bakeCanvas);
 
                             const bakedImgEl = document.createElement('img');
@@ -11255,7 +11077,6 @@
             };
             restoreFn.restore = restoreFn;
             restoreFn.photoLayers = photoLayers;
-            restoreFn.failedEditableUrls = failedEditableUrls;
             return restoreFn;
         };
 
@@ -11341,9 +11162,7 @@
                 ctx.save();
                 ctx.globalAlpha = Math.max(0, Math.min(1, parseFloat(cs.opacity) || 1));
 
-                const bgColor = (cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent')
-                    ? cs.backgroundColor
-                    : (window.extractFigmaSolidBgColor ? window.extractFigmaSolidBgColor(node) : null);
+                const bgColor = cs.backgroundColor;
                 if (bgColor && bgColor !== 'rgba(0, 0, 0, 0)' && bgColor !== 'transparent') {
                     ctx.fillStyle = bgColor;
                     if (br > 0 && ctx.roundRect) {
@@ -11527,8 +11346,6 @@
                 const candidates = [rootNodeEl, workWrapper].filter(Boolean);
                 for (const cNode of candidates) {
                     try {
-                        const solid = window.extractFigmaSolidBgColor ? window.extractFigmaSolidBgColor(cNode) : null;
-                        if (solid) return solid;
                         const cs = window.getComputedStyle(cNode);
                         const bgc = cs && cs.backgroundColor;
                         if (bgc && bgc !== 'transparent' && bgc !== 'rgba(0, 0, 0, 0)') return bgc;
@@ -11598,20 +11415,21 @@
 
             try {
                 await window.fastMicroYield();
-                const failedEditableUrls = (restoreStageImages && Array.isArray(restoreStageImages.failedEditableUrls)) ? restoreStageImages.failedEditableUrls : [];
-                if (failedEditableUrls.length > 0) {
-                    throw new Error(`CSV/Düzenlenebilir görsel indirilemediği için boş çıktı engellendi: ${failedEditableUrls[0]}`);
-                }
-
                 const allPhotoLayers = (restoreStageImages && Array.isArray(restoreStageImages.photoLayers)) ? restoreStageImages.photoLayers : [];
                 const rootFigmaDiv = window.getRootFigmaDiv ? window.getRootFigmaDiv(workWrapper) : workWrapper.children[0];
                 const rootSolidBg = readRootSolidBgColor(rootFigmaDiv);
-                const hasExpectedNonWhiteContent = allPhotoLayers.length > 0 || Boolean(workWrapper.querySelector('svg, img.export-baked-photo, p'));
-                const blankCheckOpts = { treatSolidWhiteAsBlank: hasExpectedNonWhiteContent };
 
-                // EVRENSEL 2D GPU HİBRİT MOTORU: Yalnızca Z-Order ve maske açısından %100 güvenli fotoğrafları doğrudan 2D GPU Canvas'ta çizer!
-                // (Üstünde/arkasında beyaz katman bulunan fotoğraflar ensureWrapperImagesInlined içinde yerinde <img> olarak pişirildiği için asla beyazla kapanmaz!)
-                const hybridBgPhotos = allPhotoLayers.filter(pl => Boolean(pl && pl.el && pl.img && pl.canHybrid));
+                // EVRENSEL 2D GPU HİBRİT MOTORU: Hem tam ekran KARE/DİKEY hem de bölünmüş YATAY (1920x1080, 1200x628) otel fotoğraflarını
+                // dev Base64 <foreignObject> çökmesine düşürmeden doğrudan 2D GPU Canvas'ta çizer!
+                const hybridBgPhotos = allPhotoLayers.filter(pl => {
+                    if (!pl || !pl.el || !pl.img) return false;
+                    return window.isHybridPhotoCandidate
+                        ? window.isHybridPhotoCandidate(pl.el, pl.w, pl.h, width, height, rootFigmaDiv)
+                        : Boolean(pl.el.dataset && pl.el.dataset.isEditableImg === 'true' && (
+                            (pl.w >= width * 0.85 && pl.h >= height * 0.85) ||
+                            ((pl.el.parentElement === rootFigmaDiv || pl.el === rootFigmaDiv) && pl.w >= width * 0.30 && pl.h >= height * 0.30)
+                        ));
+                });
 
                 const renderHybridComposite = async (targetPhotos, sc) => {
                     const savedDomCss = [];
@@ -11703,19 +11521,19 @@
                         canvas = await runToCanvasPass(1, 9000);
                     }
 
-                    if (!canvas || window.isCanvasVisuallyBlank(canvas, blankCheckOpts)) {
+                    if (!canvas || window.isCanvasVisuallyBlank(canvas)) {
                         window.releaseCanvasMemory(canvas);
-                        await window.macroYield(45);
+                        await window.macroYield(35);
                         canvas = await runToCanvasPass(1, 10000);
                     }
 
-                    if ((!canvas || window.isCanvasVisuallyBlank(canvas, blankCheckOpts)) && allPhotoLayers.length > 0) {
+                    if ((!canvas || window.isCanvasVisuallyBlank(canvas)) && allPhotoLayers.length > 0) {
                         window.releaseCanvasMemory(canvas);
                         canvas = await renderHybridComposite(allPhotoLayers, Math.min(effectiveScale, 1.5));
                     }
                 }
 
-                if (!canvas || window.isCanvasVisuallyBlank(canvas, blankCheckOpts)) {
+                if (!canvas || window.isCanvasVisuallyBlank(canvas)) {
                     window.releaseCanvasMemory(canvas);
                     canvas = await window.renderWrapperToCanvasNativeFallback(workWrapper, width, height, Math.min(effectiveScale, 1.5), format, allPhotoLayers);
                 }
@@ -18279,8 +18097,8 @@
         window.StudioImageVault = window.StudioImageVault || {
             dbName: 'EtsturImageVaultDB_v1',
             storeName: 'blobs',
-            maxEntries: 900,
-            maxTotalBytes: 360 * 1024 * 1024, // 360 MB kalıcı yerel önbellek (büyük CSV kampanyalarında sıfır tekrar indirme!)
+            maxEntries: 420,
+            maxTotalBytes: 180 * 1024 * 1024, // 180 MB kalıcı yerel önbellek
             _dbPromise: null,
             openDB() {
                 if (this._dbPromise) return this._dbPromise;
@@ -18323,7 +18141,7 @@
                 return null;
             },
             async putBlob(url, blob) {
-                if (!url || !(blob instanceof Blob) || blob.size < 64 || blob.size > 14 * 1024 * 1024) return;
+                if (!url || !(blob instanceof Blob) || blob.size < 64 || blob.size > 12 * 1024 * 1024) return;
                 try {
                     const db = await this.openDB();
                     await new Promise((resolve) => {
@@ -18332,7 +18150,7 @@
                         tx.oncomplete = () => resolve();
                         tx.onerror = () => resolve();
                     });
-                    if (!window.isBatchRenderActive && Math.random() < 0.06) this.trimIfNeeded().catch(() => {});
+                    if (Math.random() < 0.08) this.trimIfNeeded().catch(() => {});
                 } catch (e) {}
             },
             async trimIfNeeded() {
@@ -18419,8 +18237,7 @@
             const corsDirectAllow = new Set();
             const health = new Map();
             let activeNetCount = 0;
-            const highNetWaiters = [];
-            const lowNetWaiters = [];
+            const netWaiters = [];
             const MAX_CONCURRENT_NET = 6;
             const VERCEL_BFF_BASE = 'https://figotomasyon.vercel.app/api/proxy/image';
 
@@ -18450,42 +18267,34 @@
                 { id: 'vercel-bff', label: 'Vercel Edge Proxy' },
                 { id: 'direct', label: 'Doğrudan CDN' },
                 { id: 'wsrv', label: 'wsrv.nl (CF)' },
-                { id: 'photon', label: 'Jetpack Photon' },
                 { id: 'weserv', label: 'images.weserv.nl' },
+                { id: 'photon', label: 'Jetpack Photon' },
+                { id: 'corsproxy', label: 'corsproxy.io' },
                 { id: 'allorigins', label: 'allorigins.win' },
                 { id: 'codetabs', label: 'codetabs.com' },
-                { id: 'corsproxy', label: 'corsproxy.io' },
                 { id: 'corslol', label: 'cors.lol' },
                 { id: 'img-canvas', label: 'Tarayıcı Canvas' }
             ];
 
             function getState(id) {
                 if (!health.has(id)) {
-                    health.set(id, { ok: 0, fail: 0, streak: 0, cooldownUntil: 0, lastStatus: 0, lastLatencyMs: 0, permanentOff: false });
+                    health.set(id, { ok: 0, fail: 0, streak: 0, cooldownUntil: 0, lastStatus: 0, lastLatencyMs: 0 });
                 }
                 return health.get(id);
             }
 
-            function acquireNetSlot(priority = 'normal') {
+            function acquireNetSlot() {
                 if (activeNetCount < MAX_CONCURRENT_NET) {
                     activeNetCount++;
                     return Promise.resolve();
                 }
-                return new Promise(res => {
-                    const wake = () => { activeNetCount++; res(); };
-                    if (priority === 'high') highNetWaiters.push(wake);
-                    else lowNetWaiters.push(wake);
-                });
+                return new Promise(res => netWaiters.push(() => { activeNetCount++; res(); }));
             }
 
             function releaseNetSlot() {
                 activeNetCount = Math.max(0, activeNetCount - 1);
-                const next = highNetWaiters.shift() || lowNetWaiters.shift();
+                const next = netWaiters.shift();
                 if (next) next();
-            }
-
-            function getActiveNetCount() {
-                return activeNetCount;
             }
 
             function getHost(url) {
@@ -18535,12 +18344,11 @@
                 st.ok++;
                 st.streak = 0;
                 st.cooldownUntil = 0;
-                st.permanentOff = false;
                 st.lastStatus = 200;
                 if (latencyMs > 0) st.lastLatencyMs = Math.round(latencyMs);
             }
 
-            function recordFailure(id, status = 0, detail = '') {
+            function recordFailure(id, status = 0) {
                 const st = getState(id);
                 st.fail++;
                 st.lastStatus = status;
@@ -18548,12 +18356,6 @@
                 // Statik sunucuda /api/proxy/image yoksa (404/405) bu oturumda tekrar deneme
                 if (id === 'bff-local' && (status === 404 || status === 405)) {
                     st.cooldownUntil = Date.now() + 3600000;
-                    st.permanentOff = true;
-                    return;
-                }
-                // Vercel BFF erişim engelli veya uç nokta yoksa (HTML 404/401/403/405) her görselde 10sn kaybetmemek için 10dk beklet
-                if (id === 'vercel-bff' && (status === 401 || status === 405 || detail === 'platform-404' || (status === 403 && st.streak >= 1))) {
-                    st.cooldownUntil = Date.now() + 600000;
                     return;
                 }
                 // Kaynak görsel 404/410/415 döndüyse proxy bozuk değildir — proxy'yi soğutmaya alma!
@@ -18562,22 +18364,13 @@
                 }
                 st.streak++;
                 if (status === 429) {
-                    st.cooldownUntil = Date.now() + 25000;
-                    window.StudioDiagnostics && window.StudioDiagnostics.record('warn', 'Proxy Kalkanı', `${id} HTTP 429 verdi, 25sn soğumaya alındı — diğer hatta geçildi`);
-                } else if (status === 403 && st.streak >= 2) {
+                    st.cooldownUntil = Date.now() + 45000;
+                    window.StudioDiagnostics && window.StudioDiagnostics.record('warn', 'Proxy Kalkanı', `${id} HTTP 429 verdi, 45sn soğumaya alındı — diğer hatta geçildi`);
+                } else if (status === 403 && st.streak >= 3) {
                     st.cooldownUntil = Date.now() + 30000;
                     window.StudioDiagnostics && window.StudioDiagnostics.record('warn', 'Proxy Kalkanı', `${id} art arda HTTP 403 verdi, 30sn soğumaya alındı`);
                 } else if (st.streak >= 3) {
-                    st.cooldownUntil = Date.now() + Math.min(35000, 12000 * (st.streak - 1));
-                }
-            }
-
-            function resetTransientCooldowns() {
-                for (const [, st] of health.entries()) {
-                    if (st && !st.permanentOff) {
-                        st.cooldownUntil = 0;
-                        st.streak = 0;
-                    }
+                    st.cooldownUntil = Date.now() + Math.min(45000, 15000 * (st.streak - 1));
                 }
             }
 
@@ -18589,136 +18382,98 @@
             function buildCandidateRoutes(cleanUrl, opts = {}) {
                 const encodedUrl = encodeURIComponent(cleanUrl);
                 const isHttps = /^https:\/\//i.test(cleanUrl);
-                const isMixedContentHttp = Boolean(/^http:\/\//i.test(cleanUrl) && window.location && window.location.protocol === 'https:');
                 const stripped = cleanUrl.replace(/^https?:\/\//i, '');
                 const host = getHost(cleanUrl);
                 const isSignedOrQueryHeavy = /[?&](X-Amz-|Signature=|Expires=|token=|Policy=|Key-Pair-Id=|sv=|sig=)/i.test(cleanUrl);
                 const isSvg = /\.svg(\?|$)/i.test(cleanUrl);
                 const isGif = /\.gif(\?|$)/i.test(cleanUrl);
-                const isPngLike = /\.(png|webp|gif|svg)(\?|$)/i.test(cleanUrl);
-                // Çıktılar zaten max 2048px'e optimize edildiği için proxy'lerden 10-20MB ham dosya yerine hızlı 2K HD iste (timeout & 413 önler!)
-                const effectiveMaxW = (opts.maxW && opts.maxW > 0)
-                    ? opts.maxW
-                    : ((!opts.allowRawOriginal && !isSvg && !isGif) ? 2048 : 0);
-                const effectiveQuality = opts.quality || (effectiveMaxW >= 1600 ? 92 : 86);
-                const useResize = effectiveMaxW > 0 && !isSvg;
-                const wsrvSizeParams = useResize ? `&w=${effectiveMaxW}&q=${effectiveQuality}&we` : '';
-                const wsrvOutputParam = opts.forceOutput ? `&output=${opts.forceOutput}` : '';
+                const isThumb = Boolean(opts.maxW) && !isSvg;
+                const wsrvSizeParams = isThumb ? `&w=${opts.maxW}&q=${opts.quality || 84}&we` : '';
                 const wsrvAnimParam = isGif ? '&n=-1' : '';
                 const gdId = window.extractGoogleDriveFileId ? window.extractGoogleDriveFileId(cleanUrl) : null;
-                const tBoost = opts.forExport ? 2500 : 0;
-                const hasDoubleImgproxySlash = /\/imgproxy\/\/+/i.test(cleanUrl);
-                const fixedSlashUrl = hasDoubleImgproxySlash ? cleanUrl.replace(/\/imgproxy\/\/+/i, '/imgproxy/') : null;
 
                 const routes = [];
                 const relay = getTeamRelayUrl();
-                if (relay && !opts.forceOutput && !isCoolingDown('team-relay')) {
+                if (relay && !isCoolingDown('team-relay')) {
                     const sep = relay.includes('?') ? '&' : '?';
-                    routes.push({ id: 'team-relay', url: `${relay}${sep}url=${encodedUrl}`, timeoutMs: 9000 + tBoost });
+                    routes.push({ id: 'team-relay', url: `${relay}${sep}url=${encodedUrl}`, timeoutMs: 8500 });
                 }
 
                 // 0) Aynı origin üzerinde Vercel/Next.js BFF Image Proxy varsa en hızlı ve 0 CORS hatası!
-                if (canUseSameOriginBff && !opts.forceOutput && !isCoolingDown('bff-local')) {
-                    routes.push({ id: 'bff-local', url: `/api/proxy/image?url=${encodedUrl}`, timeoutMs: 9500 + tBoost });
+                if (canUseSameOriginBff && !isCoolingDown('bff-local')) {
+                    routes.push({ id: 'bff-local', url: `/api/proxy/image?url=${encodedUrl}`, timeoutMs: 9000 });
                 }
 
                 // 1) Doğrudan CDN (CORS izinli sunucular için 0 proxy maliyeti)
-                if (!isDirectDenied(host) && !isMixedContentHttp && !opts.forceOutput) {
-                    routes.push({ id: 'direct', url: cleanUrl, timeoutMs: (corsDirectAllow.has(host) ? 7000 : 5000) + (opts.forExport ? 1500 : 0) });
+                if (!isDirectDenied(host)) {
+                    routes.push({ id: 'direct', url: cleanUrl, timeoutMs: corsDirectAllow.has(host) ? 6500 : 4800 });
                 }
 
                 // 2) Proje Vercel Edge Image Proxy (file:// veya farklı domain'den açıldığında bile Access-Control-Allow-Origin: * verir!)
-                if (!isSameOriginVercelBff && !opts.forceOutput && !isCoolingDown('vercel-bff')) {
-                    routes.push({ id: 'vercel-bff', url: `${VERCEL_BFF_BASE}?url=${encodedUrl}`, timeoutMs: 9500 + tBoost });
+                if (!isSameOriginVercelBff && !isCoolingDown('vercel-bff')) {
+                    routes.push({ id: 'vercel-bff', url: `${VERCEL_BFF_BASE}?url=${encodedUrl}`, timeoutMs: 9500 });
                 }
 
-                // 3) Yüksek kapasiteli Cloudflare Image CDN (wsrv.nl)
+                // 3) Yüksek kapasiteli Cloudflare Image CDN'leri (HER ZAMAN tam https:// encodedUrl ile; &n=-1 sadece GIF'te!)
                 if (!isCoolingDown('wsrv')) {
-                    routes.push({ id: 'wsrv', url: `https://wsrv.nl/?url=${encodedUrl}${wsrvSizeParams}${wsrvOutputParam}${wsrvAnimParam}`, timeoutMs: 9000 + tBoost });
+                    routes.push({ id: 'wsrv', url: `https://wsrv.nl/?url=${encodedUrl}${wsrvSizeParams}${wsrvAnimParam}`, timeoutMs: 8000 });
+                }
+                if (!isCoolingDown('weserv')) {
+                    routes.push({ id: 'weserv', url: `https://images.weserv.nl/?url=${encodedUrl}${wsrvSizeParams}${wsrvAnimParam}`, timeoutMs: 8000 });
                 }
 
-                // 4) Bağımsız Automattic/WordPress Jetpack Photon CDN (wsrv ile farklı altyapı — Cloudflare yoğunluğundan etkilenmez!)
-                const photonStripped = (fixedSlashUrl ? fixedSlashUrl.replace(/^https?:\/\//i, '') : stripped);
-                if (!isSignedOrQueryHeavy && !cleanUrl.includes('?') && !isSvg && !photonStripped.includes('//') && !opts.forceOutput && !isCoolingDown('photon')) {
+                // 4) Automattic/WordPress Jetpack Photon CDN (HTTPS kaynaklar için ZORUNLU ssl=1 parametresi eklendi!)
+                if (!isSignedOrQueryHeavy && !cleanUrl.includes('?') && !isSvg && !stripped.includes('//') && !isCoolingDown('photon')) {
                     let hash = 0;
                     for (let i = 0; i < cleanUrl.length; i++) hash = ((hash << 5) - hash + cleanUrl.charCodeAt(i)) | 0;
-                    const shard = Math.abs(hash) % 4;
+                    const shard = Math.abs(hash) % 3;
                     const photonParams = [];
                     if (isHttps) photonParams.push('ssl=1');
-                    if (useResize) {
-                        photonParams.push(`w=${effectiveMaxW}`);
-                        photonParams.push(`quality=${effectiveQuality}`);
+                    if (isThumb) {
+                        photonParams.push(`w=${opts.maxW}`);
+                        photonParams.push(`quality=${opts.quality || 84}`);
                     }
                     const photonQ = photonParams.length > 0 ? `?${photonParams.join('&')}` : '';
-                    routes.push({ id: 'photon', url: `https://i${shard}.wp.com/${photonStripped}${photonQ}`, timeoutMs: 9000 + tBoost });
+                    routes.push({ id: 'photon', url: `https://i${shard}.wp.com/${stripped}${photonQ}`, timeoutMs: 8000 });
                 }
 
-                // 5) Yedek Weserv CDN
-                if (!isCoolingDown('weserv')) {
-                    routes.push({ id: 'weserv', url: `https://images.weserv.nl/?url=${encodedUrl}${wsrvSizeParams}${wsrvOutputParam}${wsrvAnimParam}`, timeoutMs: 9000 + tBoost });
-                }
-
-                // 6) Google Drive özel yedek rotaları
+                // 5) Google Drive özel yedek rotaları
                 if (gdId) {
-                    const gdThumb = `https://drive.google.com/thumbnail?id=${gdId}&sz=w2048`;
+                    const gdThumb = `https://drive.google.com/thumbnail?id=${gdId}&sz=w2000`;
                     const gdView = `https://drive.google.com/uc?export=view&id=${gdId}`;
                     if (!isCoolingDown('wsrv')) {
-                        routes.push({ id: 'wsrv', url: `https://wsrv.nl/?url=${encodeURIComponent(gdThumb)}${wsrvSizeParams}${wsrvOutputParam}`, timeoutMs: 9500 + tBoost });
-                        routes.push({ id: 'wsrv', url: `https://wsrv.nl/?url=${encodeURIComponent(gdView)}${wsrvSizeParams}${wsrvOutputParam}`, timeoutMs: 9500 + tBoost });
-                    }
-                    if (!isCoolingDown('weserv')) {
-                        routes.push({ id: 'weserv', url: `https://images.weserv.nl/?url=${encodeURIComponent(gdThumb)}${wsrvSizeParams}${wsrvOutputParam}`, timeoutMs: 9500 + tBoost });
+                        routes.push({ id: 'wsrv', url: `https://wsrv.nl/?url=${encodeURIComponent(gdThumb)}${wsrvSizeParams}`, timeoutMs: 8500 });
+                        routes.push({ id: 'wsrv', url: `https://wsrv.nl/?url=${encodeURIComponent(gdView)}${wsrvSizeParams}`, timeoutMs: 8500 });
                     }
                 }
 
-                // 7) Etstur imgproxy çift slash (//) normalizasyon yedeği
-                if (fixedSlashUrl) {
-                    const encFixed = encodeURIComponent(fixedSlashUrl);
-                    if (!isCoolingDown('wsrv')) {
-                        routes.push({ id: 'wsrv', url: `https://wsrv.nl/?url=${encFixed}${wsrvSizeParams}${wsrvOutputParam}`, timeoutMs: 9000 + tBoost });
-                    }
-                    if (!isSameOriginVercelBff && !opts.forceOutput && !isCoolingDown('vercel-bff')) {
-                        routes.push({ id: 'vercel-bff', url: `${VERCEL_BFF_BASE}?url=${encFixed}`, timeoutMs: 9500 + tBoost });
-                    }
-                    if (!isCoolingDown('weserv')) {
-                        routes.push({ id: 'weserv', url: `https://images.weserv.nl/?url=${encFixed}${wsrvSizeParams}${wsrvOutputParam}`, timeoutMs: 9000 + tBoost });
-                    }
+                // 6) Etstur imgproxy çift slash (//) normalizasyon yedeği
+                if (/\/imgproxy\/\/+/i.test(cleanUrl) && !isCoolingDown('wsrv')) {
+                    const fixedSlash = cleanUrl.replace(/\/imgproxy\/\/+/i, '/imgproxy/');
+                    routes.push({ id: 'wsrv', url: `https://wsrv.nl/?url=${encodeURIComponent(fixedSlash)}${wsrvSizeParams}`, timeoutMs: 8000 });
                 }
 
-                // 8) Sıralı, jitter'lı & devre kesicili yedek CORS proxy havuzu
-                if (!opts.forceOutput) {
-                    const backups = [
-                        { id: 'allorigins', url: `https://api.allorigins.win/raw?url=${encodedUrl}`, timeoutMs: 10000 + tBoost },
-                        { id: 'codetabs', url: `https://api.codetabs.com/v1/proxy?quest=${encodedUrl}`, timeoutMs: 10000 + tBoost },
-                        { id: 'corsproxy', url: `https://corsproxy.io/?url=${encodedUrl}`, timeoutMs: 9000 + tBoost },
-                        { id: 'corslol', url: `https://api.cors.lol/?url=${encodedUrl}`, timeoutMs: 9500 + tBoost }
-                    ];
-                    backups.sort((a, b) => (getState(a.id).fail - getState(b.id).fail) || (Math.random() - 0.5));
-                    backups.forEach(b => {
-                        if (!isCoolingDown(b.id)) routes.push(b);
-                    });
-                }
+                // 7) Sıralı, jitter'lı & devre kesicili yedek CORS proxy havuzu (güncel ?url= ve encodeURIComponent sözdizimiyle!)
+                const backups = [
+                    { id: 'corsproxy', url: `https://corsproxy.io/?url=${encodedUrl}`, timeoutMs: 9000 },
+                    { id: 'allorigins', url: `https://api.allorigins.win/raw?url=${encodedUrl}`, timeoutMs: 9500 },
+                    { id: 'codetabs', url: `https://api.codetabs.com/v1/proxy?quest=${encodedUrl}`, timeoutMs: 9500 },
+                    { id: 'corslol', url: `https://api.cors.lol/?url=${encodedUrl}`, timeoutMs: 9500 }
+                ];
+                backups.sort((a, b) => (getState(a.id).fail - getState(b.id).fail) || (Math.random() - 0.5));
+                backups.forEach(b => {
+                    if (!isCoolingDown(b.id)) routes.push(b);
+                });
 
-                // 9) Acil kurtarma veya tüm proxy'ler soğumadaysa en sağlam hatları zorla aç!
-                if (routes.length === 0 || opts.forceRescue) {
-                    const rescueOut = opts.forceOutput || (isPngLike ? 'png' : 'jpg');
-                    const rescueParams = isSvg ? '' : `&w=1600&q=88&we&output=${rescueOut}`;
-                    const hasId = (id) => routes.some(r => r.id === id);
-                    if (!hasId('wsrv')) {
-                        routes.push({ id: 'wsrv', url: `https://wsrv.nl/?url=${encodedUrl}${rescueParams}`, timeoutMs: 12000 });
+                // Tüm proxy'ler geçici soğumadaysa en azından Vercel BFF + wsrv + allorigins'i son şans olarak aç
+                if (routes.length === 0) {
+                    if (!isSameOriginVercelBff) {
+                        routes.push({ id: 'vercel-bff', url: `${VERCEL_BFF_BASE}?url=${encodedUrl}`, timeoutMs: 9500 });
                     }
-                    if (!hasId('weserv')) {
-                        routes.push({ id: 'weserv', url: `https://images.weserv.nl/?url=${encodedUrl}${rescueParams}`, timeoutMs: 12000 });
-                    }
-                    if (!hasId('photon') && !isSignedOrQueryHeavy && !cleanUrl.includes('?') && !isSvg && !photonStripped.includes('//')) {
-                        routes.push({ id: 'photon', url: `https://i0.wp.com/${photonStripped}${isHttps ? '?ssl=1&w=1600&quality=88' : '?w=1600&quality=88'}`, timeoutMs: 12000 });
-                    }
-                    if (!hasId('vercel-bff') && !isSameOriginVercelBff && !opts.forceOutput) {
-                        routes.push({ id: 'vercel-bff', url: `${VERCEL_BFF_BASE}?url=${encodedUrl}`, timeoutMs: 12000 });
-                    }
-                    if (!hasId('allorigins') && !opts.forceOutput) {
-                        routes.push({ id: 'allorigins', url: `https://api.allorigins.win/raw?url=${encodedUrl}`, timeoutMs: 12000 });
-                    }
+                    routes.push(
+                        { id: 'wsrv', url: `https://wsrv.nl/?url=${encodedUrl}${wsrvSizeParams}`, timeoutMs: 8500 },
+                        { id: 'allorigins', url: `https://api.allorigins.win/raw?url=${encodedUrl}`, timeoutMs: 9500 }
+                    );
                 }
                 return routes;
             }
@@ -18759,30 +18514,12 @@
 
             async function tryImgCanvasFallback(cleanUrl, opts = {}) {
                 const encodedUrl = encodeURIComponent(cleanUrl);
-                const isHttps = /^https:\/\//i.test(cleanUrl);
-                const isSignedOrQueryHeavy = /[?&](X-Amz-|Signature=|Expires=|token=|Policy=|Key-Pair-Id=|sv=|sig=)/i.test(cleanUrl);
-                const isPngLike = /\.(png|webp|gif|svg)(\?|$)/i.test(cleanUrl);
                 const wParam = opts.maxW ? `&w=${opts.maxW}&q=${opts.quality || 90}&we` : '&w=2048&q=92&we';
-                const outParam = `&output=${isPngLike ? 'png' : 'jpg'}`;
-                const stripped = cleanUrl.replace(/^https?:\/\//i, '').replace(/\/imgproxy\/\/+/i, '/imgproxy/');
-                const candidates = [];
-                const relay = getTeamRelayUrl();
-                if (relay) {
-                    const sep = relay.includes('?') ? '&' : '?';
-                    candidates.push(`${relay}${sep}url=${encodedUrl}`);
-                }
+                const candidates = [cleanUrl];
                 if (canUseSameOriginBff && !isCoolingDown('bff-local')) candidates.push(`/api/proxy/image?url=${encodedUrl}`);
-                if (!isSignedOrQueryHeavy) {
-                    const bustSep = cleanUrl.includes('?') ? '&' : '?';
-                    candidates.push(`${cleanUrl}${bustSep}_figo_cors=1`);
-                }
-                candidates.push(cleanUrl);
-                if (!isSameOriginVercelBff && !isCoolingDown('vercel-bff')) candidates.push(`${VERCEL_BFF_BASE}?url=${encodedUrl}`);
-                candidates.push(`https://wsrv.nl/?url=${encodedUrl}${wParam}${outParam}`);
-                if (!isSignedOrQueryHeavy && !cleanUrl.includes('?') && !stripped.includes('//')) {
-                    candidates.push(`https://i0.wp.com/${stripped}${isHttps ? '?ssl=1&w=2048&quality=90' : '?w=2048&quality=90'}`);
-                }
-                candidates.push(`https://images.weserv.nl/?url=${encodedUrl}${wParam}${outParam}`);
+                if (!isSameOriginVercelBff) candidates.push(`${VERCEL_BFF_BASE}?url=${encodedUrl}`);
+                candidates.push(`https://wsrv.nl/?url=${encodedUrl}${wParam}`);
+                candidates.push(`https://images.weserv.nl/?url=${encodedUrl}${wParam}`);
 
                 for (const srcUrl of candidates) {
                     try {
@@ -18796,7 +18533,7 @@
                                 if (settled) return;
                                 settled = true;
                                 reject(new Error('Img canvas timeout'));
-                            }, opts.forExport ? 9000 : 6500);
+                            }, 6500);
                             img.onload = () => {
                                 if (settled) return;
                                 settled = true;
@@ -18813,6 +18550,7 @@
                                     c.width = tw; c.height = th;
                                     const cx = c.getContext('2d');
                                     cx.drawImage(img, 0, 0, tw, th);
+                                    const isPngLike = /\.(png|webp|gif|svg)(\?|$)/i.test(cleanUrl);
                                     c.toBlob((outB) => {
                                         window.releaseCanvasMemory && window.releaseCanvasMemory(c);
                                         if (outB && outB.size >= 40) resolve(outB);
@@ -18872,16 +18610,11 @@
                 if (!opts.skipVault && window.StudioImageVault) {
                     const vaulted = await window.StudioImageVault.getBlob(cleanUrl);
                     if (vaulted) return vaulted;
-                    if (!opts.skipPreviewVault) {
-                        const prevVaulted = await window.StudioImageVault.getBlob('preview::' + cleanUrl);
-                        if (prevVaulted && prevVaulted.size >= 2000) return prevVaulted;
-                    }
                 }
 
-                const priority = opts.priority || (opts.forExport ? 'high' : 'normal');
-                await acquireNetSlot(priority);
-                let shouldRetryRaw = false;
-                let shouldRetryRescue = false;
+                await acquireNetSlot();
+                let shouldRetryFull = false;
+                let shouldRetryHd = false;
                 try {
                     if (window.StudioDiagnostics) window.StudioDiagnostics.stats.networkFetches++;
                     const host = getHost(cleanUrl);
@@ -18892,11 +18625,11 @@
                         const route = routes[i];
                         if (i > 2) {
                             // Yedek proxylere geçerken ofis IP çakışmasını önleyen kısa rastgele jitter
-                            await new Promise(r => setTimeout(r, 35 + Math.floor(Math.random() * 85)));
+                            await new Promise(r => setTimeout(r, 35 + Math.floor(Math.random() * 90)));
                         }
                         const t0 = performance.now();
                         const ctrl = new AbortController();
-                        const tid = setTimeout(() => ctrl.abort(), route.timeoutMs || 9500);
+                        const tid = setTimeout(() => ctrl.abort(), route.timeoutMs || 8000);
                         try {
                             let resp;
                             try {
@@ -18908,13 +18641,13 @@
                                     referrerPolicy: 'no-referrer'
                                 });
                             } catch (firstFetchErr) {
-                                // Chrome/Safari'de önceki no-CORS <img> / CSS önbelleği direct CORS fetch'i zehirlediyse cache: 'reload' ile önbelleği aşarak dene!
+                                // Chrome'da önceki no-CORS <img> önbelleği direct fetch'i zehirlediyse cache: 'no-cache' ile 1 kez daha dene
                                 if (route.id === 'direct' && firstFetchErr && firstFetchErr.name !== 'AbortError') {
                                     resp = await fetch(route.url, {
                                         signal: ctrl.signal,
                                         mode: 'cors',
                                         credentials: 'omit',
-                                        cache: 'reload',
+                                        cache: 'no-cache',
                                         referrerPolicy: 'no-referrer'
                                     });
                                 } else {
@@ -18923,9 +18656,7 @@
                             }
                             clearTimeout(tid);
                             if (!resp.ok) {
-                                const respCt = (resp.headers && resp.headers.get('content-type') || '').toLowerCase();
-                                const detail = (route.id === 'vercel-bff' && resp.status === 404 && !respCt.includes('application/json')) ? 'platform-404' : '';
-                                recordFailure(route.id, resp.status, detail);
+                                recordFailure(route.id, resp.status);
                                 lastErr = new Error(`${route.id} HTTP ${resp.status}`);
                                 continue;
                             }
@@ -18936,8 +18667,8 @@
                                 corsDirectAllow.add(host);
                                 corsDirectDeny.delete(host);
                             }
-                            // HD veya tam görseli Kalıcı Kasaya ana anahtarla kaydet (sahne -> render 0 tekrar indirme!)
-                            if ((!opts.maxW || opts.maxW >= 1600 || opts._isHdFallback || opts.saveToMainVault) && window.StudioImageVault) {
+                            // Yüksek çözünürlüklü tam görseli Kalıcı Kasaya kaydet (sonraki render/ölçüler 0 proxy!)
+                            if ((!opts.maxW || opts._isHdFallback) && window.StudioImageVault) {
                                 window.StudioImageVault.putBlob(cleanUrl, validBlob).catch(() => {});
                             }
                             return validBlob;
@@ -18957,12 +18688,12 @@
                         }
                     }
 
-                    // Son çare 1: Yeniden boyutlandırmalı istek başarısızsa ham orijinal URL ile 1 kez dene
-                    if (!opts.allowRawOriginal && !opts._isFullRetry && !opts._isRescuePass) {
-                        shouldRetryRaw = true;
-                    } else if (opts.forExport && !opts._isRescuePass) {
-                        // Son çare 2 (EXPORT KURTARMA): Geçici proxy soğumalarını sıfırlayıp güvenli 1600px JPEG/PNG dönüşümüyle tüm güçlü hatları aç!
-                        shouldRetryRescue = true;
+                    // Son çare 1: Eğer sadece thumbnail (maxW) istenmişse tam boy olarak tekrar dene
+                    if (opts.maxW && !opts._isFullRetry && !opts._isHdFallback) {
+                        shouldRetryFull = true;
+                    } else if (!opts.maxW && !opts._isHdFallback) {
+                        // Son çare 2 (KRİTİK): Tam boyut (ör. 8-15MB ham fotoğraf) proxy limitine takıldıysa 2K HD (&w=2048) rotayla çek!
+                        shouldRetryHd = true;
                     } else {
                         // Son çare 3: Tarayıcı <img> (crossOrigin="anonymous") + Canvas dönüşümü
                         const canvasBlob = await tryImgCanvasFallback(cleanUrl, opts);
@@ -18983,22 +18714,11 @@
                     releaseNetSlot();
                 }
 
-                if (shouldRetryRaw) {
-                    return await fetchImageBlob(cleanUrl, { ...opts, maxW: 0, allowRawOriginal: true, _isFullRetry: true, skipVault: true });
+                if (shouldRetryFull) {
+                    return await fetchImageBlob(cleanUrl, { ...opts, maxW: 0, _isFullRetry: true });
                 }
-                if (shouldRetryRescue) {
-                    await new Promise(r => setTimeout(r, 420));
-                    resetTransientCooldowns();
-                    const isPngLike = /\.(png|webp|gif|svg)(\?|$)/i.test(cleanUrl);
-                    return await fetchImageBlob(cleanUrl, {
-                        ...opts,
-                        maxW: 1600,
-                        quality: 88,
-                        forceOutput: isPngLike ? 'png' : 'jpg',
-                        forceRescue: true,
-                        _isRescuePass: true,
-                        skipVault: true
-                    });
+                if (shouldRetryHd) {
+                    return await fetchImageBlob(cleanUrl, { ...opts, maxW: 2048, quality: 92, _isHdFallback: true, skipVault: true });
                 }
             }
 
@@ -19025,13 +18745,10 @@
 
             return {
                 fetchImageBlob,
-                sniffValidImageBlob,
                 canLoadVisuallyInBrowser,
-                getActiveNetCount,
                 isCoolingDown,
                 recordSuccess,
                 recordFailure,
-                resetTransientCooldowns,
                 resetCircuits,
                 getProviderStates,
                 getTeamRelayUrl,
@@ -19041,50 +18758,39 @@
 
         // CRASH SHIELD 5.0: KALICI KASALI, TEKİLLEŞTİRİLMİŞ VE PROXY MESH DESTEKLİ GÖRSEL MOTORU
         window.__inFlightImageFetches = window.__inFlightImageFetches || new Map();
-        window.fetchImageAsBase64 = async function(url, cacheObj, opts = null) {
+        window.fetchImageAsBase64 = async function(url, cacheObj) {
             if (!url || typeof url !== 'string') return null;
             const rawTrim = url.trim();
             const cleanUrl = window.normalizeMediaUrl ? window.normalizeMediaUrl(rawTrim) : rawTrim;
             if (!cleanUrl) return null;
             if (cleanUrl.startsWith('data:image') || cleanUrl.startsWith('blob:')) return cleanUrl;
-            if (cacheObj && typeof cacheObj[cleanUrl] === 'string' && cacheObj[cleanUrl].startsWith('data:image')) {
+            if (cacheObj && cacheObj[cleanUrl]) {
                 if (window.StudioDiagnostics) window.StudioDiagnostics.stats.cacheHits++;
                 return cacheObj[cleanUrl];
             }
-            if (cacheObj && typeof cacheObj[url] === 'string' && cacheObj[url].startsWith('data:image')) {
+            if (cacheObj && cacheObj[url]) {
                 if (window.StudioDiagnostics) window.StudioDiagnostics.stats.cacheHits++;
                 return cacheObj[url];
             }
-            if (window.__globalImageCache && typeof window.__globalImageCache[cleanUrl] === 'string' && window.__globalImageCache[cleanUrl].startsWith('data:image')) {
+            if (window.__globalImageCache && window.__globalImageCache[cleanUrl]) {
                 if (cacheObj) cacheObj[cleanUrl] = window.__globalImageCache[cleanUrl];
                 if (window.StudioDiagnostics) window.StudioDiagnostics.stats.cacheHits++;
                 return window.__globalImageCache[cleanUrl];
             }
 
-            const isForExport = Boolean(opts && opts.forExport);
-            const reqPriority = (opts && opts.priority) || (isForExport ? 'high' : 'normal');
-
             // Aynı URL için eşzamanlı 3 farklı ölçüden istek gelirse tek ağ isteğinde birleştir (Soket & Proxy patlamasını önler)
             if (window.__inFlightImageFetches.has(cleanUrl)) {
                 try {
                     const sharedRes = await window.__inFlightImageFetches.get(cleanUrl);
-                    if (sharedRes && typeof sharedRes === 'string' && sharedRes.startsWith('data:image')) {
-                        if (cacheObj) cacheObj[cleanUrl] = sharedRes;
-                        return sharedRes;
-                    }
-                } catch (e) {
-                    if (!isForExport) throw e;
-                }
+                    if (sharedRes && cacheObj) cacheObj[cleanUrl] = sharedRes;
+                    return sharedRes;
+                } catch (e) {}
             }
 
             const fetchTask = (async () => {
                 let finalBlob = null;
                 try {
-                    finalBlob = await window.StudioProxyMesh.fetchImageBlob(cleanUrl, {
-                        forExport: isForExport,
-                        priority: reqPriority,
-                        saveToMainVault: true
-                    });
+                    finalBlob = await window.StudioProxyMesh.fetchImageBlob(cleanUrl);
                 } catch (meshErr) {
                     if (window.StageThumbPool && typeof window.StageThumbPool.getExistingPreviewBlob === 'function') {
                         finalBlob = await window.StageThumbPool.getExistingPreviewBlob(cleanUrl);
@@ -19093,62 +18799,17 @@
                 }
                 if (!finalBlob) throw new Error("Medya çekilemedi: " + cleanUrl);
 
-                // MIME tipinin kesinlikle image/* olduğundan emin ol (asla data:application/octet-stream üretme!)
-                if (window.StudioProxyMesh && typeof window.StudioProxyMesh.sniffValidImageBlob === 'function') {
-                    try { finalBlob = await window.StudioProxyMesh.sniffValidImageBlob(finalBlob); } catch (e) {}
-                }
-
-                // Tarayıcı decode doğrulaması + 4K/8K dev fotoğrafları kaliteyi koruyarak 2048px'e optimize et
+                // RAM & Çökme Koruması: Eğer indirilen fotoğraf 4K/8K dev boyuttaysa (> 1.8 MB), kaliteyi bozmadan 2048px'e optimize et
                 let b64 = null;
-                const isSvgBlob = Boolean(finalBlob.type && finalBlob.type.includes('svg'));
-                const isTransparent = finalBlob.type === 'image/png' || finalBlob.type === 'image/webp' || isSvgBlob || finalBlob.type === 'image/gif';
-
-                const decodeAndMaybeOptimize = async (blobToCheck) => {
-                    const bmpUrl = URL.createObjectURL(blobToCheck);
-                    window.registerBlobUrlMediaType && window.registerBlobUrlMediaType(bmpUrl, 'image');
-                    let imgEl = null;
+                const isTransparent = finalBlob.type === 'image/png' || finalBlob.type === 'image/webp' || finalBlob.type === 'image/svg+xml' || finalBlob.type === 'image/gif';
+                if (finalBlob.size > 1800000 && !finalBlob.type.includes('svg')) {
                     try {
-                        imgEl = await window.loadImageSafe(bmpUrl, 7500);
-                    } finally {
+                        const bmpUrl = URL.createObjectURL(finalBlob);
+                        window.registerBlobUrlMediaType && window.registerBlobUrlMediaType(bmpUrl, 'image');
+                        const imgEl = await window.loadImageSafe(bmpUrl, 4500);
                         window.unregisterBlobUrlMediaType && window.unregisterBlobUrlMediaType(bmpUrl);
                         URL.revokeObjectURL(bmpUrl);
-                    }
-                    return imgEl;
-                };
-
-                if (!isSvgBlob) {
-                    let imgEl = await decodeAndMaybeOptimize(finalBlob);
-                    // Eğer tarayıcı indirilen formatı açamadıysa (ör. HEIC/AVIF/bozuk önbellek) proxy'den garantili JPEG/PNG dönüşümü iste!
-                    if (!imgEl && window.StudioProxyMesh) {
-                        try {
-                            const convBlob = await window.StudioProxyMesh.fetchImageBlob(cleanUrl, {
-                                forExport: true,
-                                priority: 'high',
-                                skipVault: true,
-                                maxW: 2048,
-                                quality: 92,
-                                forceOutput: isTransparent ? 'png' : 'jpg',
-                                forceRescue: true
-                            });
-                            if (convBlob) {
-                                const convImg = await decodeAndMaybeOptimize(convBlob);
-                                if (convImg) {
-                                    finalBlob = convBlob;
-                                    imgEl = convImg;
-                                    if (window.StudioImageVault) {
-                                        window.StudioImageVault.putBlob(cleanUrl, convBlob).catch(() => {});
-                                    }
-                                }
-                            }
-                        } catch (convErr) {}
-                    }
-
-                    if (!imgEl) {
-                        throw new Error('İndirilen görsel tarayıcıda çözümlenemedi (bozuk veya desteklenmeyen format): ' + cleanUrl);
-                    }
-
-                    if (imgEl.naturalWidth > 2048 || imgEl.naturalHeight > 2048 || finalBlob.size > 2200000) {
-                        try {
+                        if (imgEl && (imgEl.naturalWidth > 2048 || imgEl.naturalHeight > 2048 || finalBlob.size > 2400000)) {
                             const maxEdge = 2048;
                             const ratio = Math.min(1, maxEdge / Math.max(imgEl.naturalWidth || 1, imgEl.naturalHeight || 1));
                             const tw = Math.max(1, Math.round((imgEl.naturalWidth || 1080) * ratio));
@@ -19160,8 +18821,8 @@
                             ctx.drawImage(imgEl, 0, 0, tw, th);
                             b64 = offC.toDataURL(isTransparent ? 'image/png' : 'image/jpeg', 0.92);
                             window.releaseCanvasMemory(offC);
-                        } catch (optErr) {}
-                    }
+                        }
+                    } catch (optErr) {}
                 }
 
                 if (!b64) {
@@ -19173,19 +18834,15 @@
                     });
                 }
 
-                if (!b64 || typeof b64 !== 'string' || !b64.startsWith('data:image')) {
-                    throw new Error('Görsel geçerli data:image formatına dönüştürülemedi: ' + cleanUrl);
-                }
-
                 if (cacheObj) {
                     cacheObj[cleanUrl] = b64;
                     if (rawTrim && rawTrim !== cleanUrl) cacheObj[rawTrim] = b64;
-                    window.trimImageCache && window.trimImageCache(cacheObj, 80);
+                    window.trimImageCache && window.trimImageCache(cacheObj, 64);
                 }
                 if (window.__globalImageCache && window.__globalImageCache !== cacheObj) {
                     window.__globalImageCache[cleanUrl] = b64;
                     if (rawTrim && rawTrim !== cleanUrl) window.__globalImageCache[rawTrim] = b64;
-                    window.trimImageCache && window.trimImageCache(window.__globalImageCache, 80);
+                    window.trimImageCache && window.trimImageCache(window.__globalImageCache, 64);
                 }
                 return b64;
             })();
@@ -19198,12 +18855,12 @@
             }
         };
 
-        // V65.4 ZERO-HEAP SAHNE THUMBNAIL & EXPORT KURTARMA HAVUZU (Önizlemede indirilen HD görsel çıktıda 0 ağla anında kullanılır!)
+        // V65.4 ZERO-HEAP SAHNE THUMBNAIL & EXPORT KURTARMA HAVUZU (Önizlemede görünen görsel çıktıda ASLA kaybolmaz!)
         window.StageThumbPool = {
-            map: new Map(), // key -> lightweight 920px stage blobUrl
-            blobMap: new Map(), // key -> export-ready HD Blob (Önizlemede indirilen görsel çıktıda sıfır ağla anında kurtarılır!)
+            map: new Map(), // key -> blobUrl
+            blobMap: new Map(), // key -> raw Blob (Önizlemede başarıyla indirilen görsel çıktıda sıfır ağla anında kurtarılır!)
             inFlight: new Map(),
-            maxEntries: 280,
+            maxEntries: 260,
             getActiveDomBlobUrls() {
                 const active = new Set();
                 document.querySelectorAll('.previews-inner-container [data-custom-image-applied="true"], .preview-wrapper [data-custom-image-applied="true"]').forEach(el => {
@@ -19222,9 +18879,7 @@
                     window.unregisterBlobUrlMediaType && window.unregisterBlobUrlMediaType(bUrl);
                     try { URL.revokeObjectURL(bUrl); } catch (e) {}
                     this.map.delete(k);
-                    if (!window.isBatchRenderActive) {
-                        this.blobMap.delete(k);
-                    }
+                    this.blobMap.delete(k);
                 }
             },
             clearAll() {
@@ -19244,20 +18899,6 @@
                     const b = this.blobMap.get(clean);
                     if (b && b.size >= 40) return b;
                 }
-                if (window.StudioImageVault) {
-                    try {
-                        const mainVb = await window.StudioImageVault.getBlob(clean);
-                        if (mainVb && mainVb.size >= 40) {
-                            this.blobMap.set(clean, mainVb);
-                            return mainVb;
-                        }
-                        const vb = await window.StudioImageVault.getBlob('preview::' + clean);
-                        if (vb && vb.size >= 40) {
-                            this.blobMap.set(clean, vb);
-                            return vb;
-                        }
-                    } catch (e) {}
-                }
                 if (this.map.has(clean)) {
                     try {
                         const resp = await fetch(this.map.get(clean));
@@ -19270,36 +18911,34 @@
                         }
                     } catch (e) {}
                 }
+                if (window.StudioImageVault) {
+                    try {
+                        const vb = await window.StudioImageVault.getBlob('preview::' + clean);
+                        if (vb && vb.size >= 40) {
+                            this.blobMap.set(clean, vb);
+                            return vb;
+                        }
+                    } catch (e) {}
+                }
                 return null;
             },
             async getExistingPreviewDataUrl(rawUrl) {
-                let blob = await this.getExistingPreviewBlob(rawUrl);
+                const blob = await this.getExistingPreviewBlob(rawUrl);
                 if (!blob) return null;
-                if (window.StudioProxyMesh && typeof window.StudioProxyMesh.sniffValidImageBlob === 'function') {
-                    try { blob = await window.StudioProxyMesh.sniffValidImageBlob(blob); } catch (e) {}
-                }
                 try {
-                    const out = await new Promise((res, rej) => {
+                    return await new Promise((res, rej) => {
                         const fr = new FileReader();
                         fr.onloadend = () => res(fr.result);
                         fr.onerror = rej;
                         fr.readAsDataURL(blob);
                     });
-                    return (out && typeof out === 'string' && out.startsWith('data:image')) ? out : null;
                 } catch (e) {
                     return null;
                 }
             },
-            async fetchRawImageBlob(rawUrl, extraOpts = null) {
+            async fetchRawImageBlob(rawUrl) {
                 const cleanUrl = window.normalizeMediaUrl ? window.normalizeMediaUrl(rawUrl) : String(rawUrl || '').trim();
-                // Tek indirme hem sahneyi hızlı besler hem de 1920px HD olarak Kalıcı Kasaya (ana anahtarla) yazılır -> Export'ta 0 tekrar ağ isteği!
-                return await window.StudioProxyMesh.fetchImageBlob(cleanUrl, {
-                    maxW: 1920,
-                    quality: 90,
-                    priority: 'low',
-                    saveToMainVault: true,
-                    ...(extraOpts || {})
-                });
+                return await window.StudioProxyMesh.fetchImageBlob(cleanUrl, { maxW: 960, quality: 84 });
             },
             async blobToStageThumbUrl(srcBlob, maxEdge = 920) {
                 if (!srcBlob) return null;
@@ -19311,13 +18950,8 @@
                 const tempUrl = URL.createObjectURL(srcBlob);
                 window.registerBlobUrlMediaType && window.registerBlobUrlMediaType(tempUrl, 'image');
                 try {
-                    const img = await window.loadImageSafe(tempUrl, 5500);
-                    if (!img || !(img.naturalWidth || img.width)) {
-                        window.unregisterBlobUrlMediaType && window.unregisterBlobUrlMediaType(tempUrl);
-                        try { URL.revokeObjectURL(tempUrl); } catch (e) {}
-                        return null;
-                    }
-                    if (img.naturalWidth <= maxEdge && img.naturalHeight <= maxEdge && srcBlob.size <= 280000) {
+                    const img = await window.loadImageSafe(tempUrl, 3800);
+                    if (!img || (img.naturalWidth <= maxEdge && img.naturalHeight <= maxEdge && srcBlob.size <= 240000)) {
                         return tempUrl;
                     }
                     const ratio = Math.min(1, maxEdge / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
@@ -19378,28 +19012,14 @@
                     }
                     if (this.inFlight.has(clean)) return await this.inFlight.get(clean);
                     const p = (async () => {
-                        let rawBlob = await this.fetchRawImageBlob(clean);
-                        let bUrl = await this.blobToStageThumbUrl(rawBlob, 920);
-                        // Eğer kaynak görsel tarayıcıda çözümlenemeyen bir formattaysa (HEIC vb.) JPEG dönüşümüyle yeniden çek
-                        if (!bUrl && window.StudioProxyMesh) {
-                            const isPngLike = /\.(png|webp|gif|svg)(\?|$)/i.test(clean);
-                            rawBlob = await window.StudioProxyMesh.fetchImageBlob(clean, {
-                                maxW: 1920,
-                                quality: 90,
-                                priority: 'low',
-                                skipVault: true,
-                                saveToMainVault: true,
-                                forceOutput: isPngLike ? 'png' : 'jpg'
-                            });
-                            bUrl = await this.blobToStageThumbUrl(rawBlob, 920);
-                        }
-                        if (rawBlob && rawBlob.size >= 40 && bUrl) {
+                        const rawBlob = await this.fetchRawImageBlob(clean);
+                        if (rawBlob && rawBlob.size >= 40) {
                             this.blobMap.set(clean, rawBlob);
                             if (window.StudioImageVault) {
-                                window.StudioImageVault.putBlob(clean, rawBlob).catch(() => {});
                                 window.StudioImageVault.putBlob('preview::' + clean, rawBlob).catch(() => {});
                             }
                         }
+                        const bUrl = await this.blobToStageThumbUrl(rawBlob, 920);
                         if (bUrl) {
                             this.map.set(clean, bUrl);
                             this.trim();
@@ -38092,9 +37712,8 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
             }
             const bZoomBtn = card.querySelector('.zoom-card-lightbox-btn');
             if (bZoomBtn) {
-                bZoomBtn.addEventListener('click', async (ev) => {
+                bZoomBtn.addEventListener('click', (ev) => {
                     ev.stopPropagation();
-                    await ensureSingleCardStageMediaReady(cardData);
                     if (window.openCardLightbox) window.openCardLightbox(wr, `${displayName} (${fw.name})`, bDimBadge, root);
                 });
             }
@@ -38105,7 +37724,6 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
             if (bCopyBtn) {
                 bCopyBtn.addEventListener('click', async (ev) => {
                     ev.stopPropagation();
-                    await ensureSingleCardStageMediaReady(cardData);
                     if (window.copyPreviewElementToClipboard) await window.copyPreviewElementToClipboard(wr, `${displayName} (${fw.name})`, bCopyBtn, root);
                 });
             }
@@ -38196,8 +37814,7 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
             btnDl.addEventListener('click', async () => {
                 if (window.ensureStudioDependencies) await window.ensureStudioDependencies(['JSZip', 'htmlToImage']);
                 const format = formatSelect.value;
-                const isVideoFmt = (format === 'webm' || format === 'mp4');
-                if (isVideoFmt) {
+                if (format === 'webm' || format === 'mp4') {
                     const audioProceed = await window.checkAudioBeforeVideoRender(root, format);
                     if (!audioProceed) return;
                 }
@@ -38207,61 +37824,40 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
                 const pattern = namingPatternSelect ? namingPatternSelect.value : '{otel}_{olcu}';
                 const outFileName = window.formatExportFileName(pattern, displayName, fw.name, format, 1, { rawHotelName: cardData.rawHotelName, mediaSlot: cardData.mediaSlot }).replace(/\//g, '_');
                 const baseSafeName = outFileName.substring(0, outFileName.lastIndexOf('.')) || `${displayName}_${fw.name}`;
+                const audioOpts = { volume: parseFloat(audioVolInput.value) || 1, fadeout: audioFadeInput.checked, outroConfig: resolveOutroConfigForFrame(fw.name, width, height, cardData.groups), layerAnimations: resolveLatestLayerAnimationsForExport(fw.name, cardData.groups) };
                 const webhookUrl = webhookUrlInput.value;
 
                 const dest = await window.getOutputDestination(baseSafeName);
                 if (!dest) { btnDl.innerHTML = orig; btnDl.disabled = false; return; }
 
                 await window.StudioRenderGuard.runExclusive(`Kart: ${displayName}`, async () => {
-                    window.__pauseStageMediaForExport = true;
                     window.StudioRenderGuard.setTeamRenderStatus({ active: true, current: 1, total: 1, format: format.toUpperCase() });
                     try {
                         const zip = new JSZip();
-                        let lastErr = null;
-                        let renderedOk = false;
-
-                        for (let tryNo = 1; tryNo <= 2 && !renderedOk && !window.isRenderCancelled; tryNo++) {
-                            let mat = null;
-                            try {
-                                if (tryNo > 1) {
-                                    window.StudioProxyMesh && window.StudioProxyMesh.resetTransientCooldowns && window.StudioProxyMesh.resetTransientCooldowns();
-                                    await window.macroYield(260);
-                                }
-                                // Sahne önizlemesi henüz yüklenmemiş olsa bile CSV görselini HD kalitede eksiksiz çekip izole tuvalde render al!
-                                mat = await materializeOffscreenCardForExport(cardData, { forVideo: isVideoFmt });
-                                if (isVideoFmt) {
-                                    window.setRenderModalBatchInfo(1, 1, 'Tekli Video Render');
-                                    const bgB64 = await window.getFrameBgImages(mat.wr, fw.name, cardData.rowData, mat.exportGroups, imageCache, maxImgs, cardData.rawHotelName || cardData.hotelName, localImageFiles);
-                                    const itemAudioOpts = { volume: parseFloat(audioVolInput.value) || 1, fadeout: audioFadeInput.checked, outroConfig: resolveOutroConfigForFrame(fw.name, mat.w, mat.h, mat.exportGroups), layerAnimations: resolveLatestLayerAnimationsForExport(fw.name, mat.exportGroups) };
-                                    const blob = await window.createVideoFromElement(mat.wr, bgB64, mat.w, mat.h, mat.exportGroups, fpsVal, vidDuration, displayName, fw.name, format, itemAudioOpts, webhookUrl);
-                                    await window.saveOutput(dest, outFileName, blob, zip, null);
-                                } else {
-                                    const startT = performance.now();
-                                    window.openLiveImageRenderModal(scale, format, 1, 'Tekli Görsel Render');
-                                    window.setRenderModalEngineBadge && window.setRenderModalEngineBadge(`🖼️ 2D GPU Hibrit (${scale}x)`, 'emerald');
-                                    const imgBlob = await window.renderElementToImageBlob(mat.wr, format, scale, mat.w, mat.h, mat.atmCss, (stg, rCanvas) => {
-                                        window.updateLiveImageRenderProgress({
-                                            currentIdx: 1, totalCount: 1, hotelName: displayName, frameName: fw.name,
-                                            stage: stg, renderedCanvas: rCanvas, startTime: startT, label: 'Tekli Görsel Render'
-                                        });
-                                    });
-                                    await window.saveOutput(dest, outFileName, imgBlob, zip, null);
-                                    window.updateLiveImageRenderProgress({
-                                        currentIdx: 1, totalCount: 1, hotelName: displayName, frameName: fw.name,
-                                        stage: 3, startTime: startT, label: 'Tekli Görsel Render', isCompletedItem: true
-                                    });
-                                    await new Promise(r => setTimeout(r, 180));
-                                }
-                                renderedOk = true;
-                            } catch (tryErr) {
-                                lastErr = tryErr;
-                                if (window.isRenderCancelled) break;
-                            } finally {
-                                if (mat) mat.cleanup();
-                            }
+                        if (format === 'webm' || format === 'mp4') {
+                            window.setRenderModalBatchInfo(1, 1, 'Tekli Video Render');
+                            const bgB64 = await window.getFrameBgImages(wr, fw.name, cardData.rowData, cardData.groups, imageCache, maxImgs, cardData.rawHotelName || cardData.hotelName, localImageFiles);
+                            const blob = await window.createVideoFromElement(wr, bgB64, width, height, cardData.groups, fpsVal, vidDuration, displayName, fw.name, format, audioOpts, webhookUrl);
+                            await window.saveOutput(dest, outFileName, blob, zip, null);
+                        } else {
+                            const startT = performance.now();
+                            window.openLiveImageRenderModal(scale, format, 1, 'Tekli Görsel Render');
+                            window.setRenderModalEngineBadge && window.setRenderModalEngineBadge(`🖼️ 2D GPU Hibrit (${scale}x)`, 'emerald');
+                            const curAtm = atmosphereSelect ? atmosphereSelect.value : 'none';
+                            const atmCss = window.getAtmosphereCssFilter ? window.getAtmosphereCssFilter(curAtm) : 'none';
+                            const imgBlob = await window.renderElementToImageBlob(wr, format, scale, width, height, atmCss, (stg, rCanvas) => {
+                                window.updateLiveImageRenderProgress({
+                                    currentIdx: 1, totalCount: 1, hotelName: displayName, frameName: fw.name,
+                                    stage: stg, renderedCanvas: rCanvas, startTime: startT, label: 'Tekli Görsel Render'
+                                });
+                            });
+                            await window.saveOutput(dest, outFileName, imgBlob, zip, null);
+                            window.updateLiveImageRenderProgress({
+                                currentIdx: 1, totalCount: 1, hotelName: displayName, frameName: fw.name,
+                                stage: 3, startTime: startT, label: 'Tekli Görsel Render', isCompletedItem: true
+                            });
+                            await new Promise(r => setTimeout(r, 180));
                         }
-
-                        if (!renderedOk) throw (lastErr || new Error('Kart render edilemedi.'));
 
                         window.hideLiveRenderModal();
                         if (dest.mode === 'zip') {
@@ -38277,8 +37873,6 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
                             window.StudioDiagnostics.record('error', 'Tekli Kart Render', `${displayName} (${fw.name}) başarısız`, err?.message || err);
                         }
                         if (!window.isRenderCancelled) window.showToast(`İndirme hatası: ${err?.message || 'Bilinmeyen hata'} (Detay: Sistem Doktoru)`, 'error');
-                    } finally {
-                        window.__pauseStageMediaForExport = false;
                     }
                 });
                 btnDl.innerHTML = orig; btnDl.disabled = false;
@@ -38299,100 +37893,17 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
             return cardData;
         }
 
-        async function ensureSingleCardStageMediaReady(cardData) {
-            if (!cardData || !cardData.isMounted || !cardData.wrapper || !cardData.groups) return;
-            let needsLoad = false;
-            for (const key in cardData.groups) {
-                if (key.startsWith('__')) continue;
-                const g = cardData.groups[key];
-                if (!g || g.type !== 'IMAGE') continue;
-                if (!g._stageDisplayUrl && typeof g.value === 'string' && /^https?:\/\//i.test(g.value.trim()) && !window.isVideoResource(g.value)) {
-                    needsLoad = true;
-                    break;
-                }
-            }
-            if (needsLoad) {
-                await loadMountedPageMedia([cardData], activePageMediaToken, { skipBackgroundWarm: true, ignoreExportPause: true });
-            }
-        }
-
-        async function warmBatchVaultInBackground(token) {
-            if (!Array.isArray(generatedPreviewItems) || generatedPreviewItems.length === 0) return;
-            if (!window.StudioProxyMesh || !window.StudioImageVault) return;
-
-            const uniqueUrls = [];
-            const seen = new Set();
-            for (let i = 0; i < generatedPreviewItems.length && uniqueUrls.length < 250; i++) {
-                const it = generatedPreviewItems[i];
-                if (!it || !it.groups) continue;
-                for (const key in it.groups) {
-                    if (key.startsWith('__')) continue;
-                    const g = it.groups[key];
-                    if (!g || g.type !== 'IMAGE') continue;
-                    const raw = (typeof g.originalUrl === 'string' && /^https?:\/\//i.test(g.originalUrl))
-                        ? g.originalUrl
-                        : (typeof g.value === 'string' && /^https?:\/\//i.test(g.value) ? g.value : null);
-                    if (!raw || window.isVideoResource(raw)) continue;
-                    const norm = window.normalizeMediaUrl ? window.normalizeMediaUrl(raw) : raw.trim();
-                    if (!norm || seen.has(norm)) continue;
-                    seen.add(norm);
-                    if (window.StageThumbPool && (window.StageThumbPool.blobMap.has(norm) || window.StageThumbPool.map.has(norm))) continue;
-                    uniqueUrls.push(norm);
-                    if (uniqueUrls.length >= 250) break;
-                }
-            }
-            if (uniqueUrls.length === 0) return;
-
-            let idx = 0;
-            const workerCount = Math.min(2, uniqueUrls.length);
-            const workers = Array.from({ length: workerCount }, async () => {
-                while (idx < uniqueUrls.length) {
-                    if (token !== activePageMediaToken || generatedPreviewItems.length === 0) return;
-                    while ((window.__pauseStageMediaForExport || window.isBatchRenderActive) && token === activePageMediaToken) {
-                        await new Promise(r => setTimeout(r, 350));
-                    }
-                    if (token !== activePageMediaToken || generatedPreviewItems.length === 0) return;
-                    const url = uniqueUrls[idx++];
-                    try {
-                        const alreadyInVault = await window.StudioImageVault.getBlob(url);
-                        if (alreadyInVault) continue;
-                        if (token !== activePageMediaToken) return;
-                        await window.StudioProxyMesh.fetchImageBlob(url, {
-                            maxW: 1920,
-                            quality: 90,
-                            priority: 'low',
-                            saveToMainVault: true
-                        });
-                    } catch (e) {}
-                    await new Promise(r => setTimeout(r, 90));
-                }
-            });
-            await Promise.all(workers);
-        }
-
-        async function loadMountedPageMedia(pageItems, token, opts = null) {
+        async function loadMountedPageMedia(pageItems, token) {
             if (!Array.isArray(pageItems) || pageItems.length === 0) return;
-            const ignoreExportPause = Boolean(opts && opts.ignoreExportPause);
-            const waitIfExportPaused = async () => {
-                if (ignoreExportPause) return;
-                while ((window.__pauseStageMediaForExport || window.isBatchRenderActive) && token === activePageMediaToken) {
-                    await new Promise(r => setTimeout(r, 260));
-                }
-            };
-
             let cursor = 0;
-            const workerCount = Math.min(5, pageItems.length);
+            const workerCount = Math.min(6, pageItems.length);
             const workers = Array.from({ length: workerCount }, async () => {
                 while (cursor < pageItems.length) {
-                    if (token !== activePageMediaToken) return;
-                    await waitIfExportPaused();
                     if (token !== activePageMediaToken) return;
                     const item = pageItems[cursor++];
                     if (!item || !item.isMounted || !item.wrapper || !item.groups) continue;
 
                     for (const key in item.groups) {
-                        if (token !== activePageMediaToken || !item.isMounted) return;
-                        await waitIfExportPaused();
                         if (token !== activePageMediaToken || !item.isMounted) return;
                         if (key.startsWith('__')) continue;
                         const g = item.groups[key];
@@ -38415,17 +37926,11 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
                                 g.value = normHttp;
                                 g.originalUrl = normHttp;
                                 if (window.StageThumbPool) {
-                                    for (let attempt = 1; attempt <= 2 && !stageThumbUrl; attempt++) {
-                                        if (token !== activePageMediaToken || !item.isMounted) return;
-                                        await waitIfExportPaused();
-                                        if (token !== activePageMediaToken || !item.isMounted) return;
-                                        if (attempt > 1) await new Promise(r => setTimeout(r, 350));
-                                        try {
-                                            stageThumbUrl = await window.StageThumbPool.getThumbUrl(g.originalUrl);
-                                        } catch (e) {
-                                            if (attempt === 2 && window.StudioDiagnostics) {
-                                                window.StudioDiagnostics.record('warn', 'CSV Görsel Yedek', `${item.hotelName}: Proxy yerine doğrudan tarayıcı görünümü kullanıldı`, (e && e.message) ? e.message : g.originalUrl);
-                                            }
+                                    try {
+                                        stageThumbUrl = await window.StageThumbPool.getThumbUrl(g.originalUrl);
+                                    } catch (e) {
+                                        if (window.StudioDiagnostics) {
+                                            window.StudioDiagnostics.record('warn', 'CSV Görsel Yedek', `${item.hotelName}: Proxy yerine doğrudan tarayıcı görünümü kullanıldı`, (e && e.message) ? e.message : g.originalUrl);
                                         }
                                     }
                                 }
@@ -38442,7 +37947,6 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
                         if (token !== activePageMediaToken || !item.isMounted) return;
                         if (stageThumbUrl) {
                             g._stageDisplayUrl = stageThumbUrl;
-                            g._usedDirectVisualFallback = usedDirectVisualFallback;
                             const hasSavedCrop = item.savedElementsMap && item.savedElementsMap[key] && item.savedElementsMap[key].hasExplicitCrop;
                             if (hasSavedCrop || usedDirectVisualFallback) {
                                 (g.elements || []).forEach(x => { if (x && x.dom) updateImageElementStyle(x.dom, g); });
@@ -38459,11 +37963,6 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
                 }
             });
             await Promise.all(workers);
-
-            // Aktif sayfa pırıl pırıl yüklendikten sonra diğer sayfalardaki CSV görsellerini de 2 nazik arka-plan işçisiyle Kalıcı Kasaya (IndexedDB) hazırla!
-            if ((!opts || !opts.skipBackgroundWarm) && token === activePageMediaToken && generatedPreviewItems.length > pageItems.length) {
-                warmBatchVaultInBackground(token).catch(() => {});
-            }
         }
 
         // Geriye dönük tam uyumluluk için tekil kart oluşturucu sarmalayıcı
@@ -39177,22 +38676,17 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
         // ============================================================================
         // V62 ZERO-CRASH PIPELINED EXPORTER (2400+ GÖRSEL & VİDEO İÇİN DÜZ RAM MİMARİSİ)
         // ============================================================================
-        function prefetchUpcomingCardImages(itemsList, startIndex, lookahead = 3, videoMaxSlides = 0) {
+        function prefetchUpcomingCardImages(itemsList, startIndex, lookahead = 4, videoMaxSlides = 0) {
             if (!Array.isArray(itemsList)) return;
-            // Aktif ağ yuvaları yoğunsa önden çekimi bu karede atla ki şu an render alan kartın proxy önceliği düşmesin!
-            if (window.StudioProxyMesh && typeof window.StudioProxyMesh.getActiveNetCount === 'function' && window.StudioProxyMesh.getActiveNetCount() >= 4) {
-                return;
-            }
-            const safeLookahead = Math.min(lookahead, 3);
-            const end = Math.min(itemsList.length, startIndex + safeLookahead);
+            const end = Math.min(itemsList.length, startIndex + lookahead);
             const seenUrls = new Set();
             const queuePrefetch = (rawUrl) => {
-                if (typeof rawUrl !== 'string' || seenUrls.size >= 3) return;
+                if (typeof rawUrl !== 'string') return;
                 const url = window.normalizeMediaUrl ? window.normalizeMediaUrl(rawUrl) : rawUrl.trim();
                 if (!url || !/^https?:\/\//i.test(url) || seenUrls.has(url) || window.isVideoResource(url)) return;
                 if (imageCache[url] || (window.__globalImageCache && window.__globalImageCache[url])) return;
                 seenUrls.add(url);
-                window.fetchImageAsBase64(url, imageCache, { forExport: true, priority: 'low' }).catch(() => {});
+                window.fetchImageAsBase64(url, imageCache).catch(() => {});
             };
             for (let i = startIndex; i < end; i++) {
                 const it = itemsList[i];
@@ -39268,6 +38762,157 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
                 : (window.getOffscreenRenderHost ? window.getOffscreenRenderHost(w, h) : document.body);
             renderHost.appendChild(wr);
 
+            // Geçici export grup kopyası oluştur (Base64 asla ana item.groups içine sızmaz!)
+            const exportGroups = {};
+            for (const k in item.groups) {
+                if (k.startsWith('__')) {
+                    exportGroups[k] = JSON.parse(JSON.stringify(item.groups[k]));
+                } else if (item.groups[k]) {
+                    exportGroups[k] = { ...item.groups[k], elements: [], whiteElements: [], redElements: [] };
+                    delete exportGroups[k]._stageDisplayUrl;
+                    delete exportGroups[k]._exportInlineUrl;
+                }
+            }
+
+            bindAndApplyGroupsToWrapperDom(wr, fw.name, exportGroups, item.savedElementsMap, item.rowData, item.hotelName, true);
+
+            // Yüksek çözünürlüklü görselleri yükle (Video renderda gizlenecek arka plan IMAGE katmanlarında ağır smartcrop & DOM resim yüklemesini atla!)
+            for (const key in exportGroups) {
+                if (key.startsWith('__')) continue;
+                const g = exportGroups[key];
+                if (!g || g.type !== 'IMAGE') continue;
+
+                if (forVideo) {
+                    const normOrig = (typeof g.originalUrl === 'string' && window.normalizeMediaUrl) ? window.normalizeMediaUrl(g.originalUrl) : (g.originalUrl || '');
+                    const normVal = (typeof g.value === 'string' && window.normalizeMediaUrl) ? window.normalizeMediaUrl(g.value) : (g.value || '');
+                    const targetHttp = (typeof normOrig === 'string' && /^https?:\/\//i.test(normOrig))
+                        ? normOrig
+                        : (typeof normVal === 'string' && /^https?:\/\//i.test(normVal) ? normVal : null);
+                    if (targetHttp) {
+                        g.originalUrl = targetHttp;
+                        const cachedB64 = (imageCache && imageCache[targetHttp]) || (window.__globalImageCache && window.__globalImageCache[targetHttp]) || null;
+                        if (cachedB64) g._exportInlineUrl = cachedB64;
+                    } else if (typeof g.value === 'string' && g.value.startsWith('data:')) {
+                        g._exportInlineUrl = g.value;
+                    }
+                    continue;
+                }
+
+                const stageBlobFallback = (item.groups && item.groups[key] && typeof item.groups[key]._stageDisplayUrl === 'string')
+                    ? item.groups[key]._stageDisplayUrl
+                    : null;
+
+                const localFile = (g.value instanceof Blob) ? g.value : resolveLocalFileForCard(g.value, item.rawHotelName || item.hotelName);
+                let hiResSource = null;
+                let resolvedTargetHttp = null;
+                if (localFile) {
+                    if (localFile.type && localFile.type.startsWith('video/')) {
+                        g.value = localFile;
+                        (g.elements || []).forEach(x => updateImageElementStyle(x.dom, g));
+                        continue;
+                    } else {
+                        try {
+                            hiResSource = await new Promise(res => { const fr = new FileReader(); fr.onloadend = () => res(fr.result); fr.readAsDataURL(localFile); });
+                        } catch (e) {}
+                    }
+                } else {
+                    const normOrig = (typeof g.originalUrl === 'string' && window.normalizeMediaUrl) ? window.normalizeMediaUrl(g.originalUrl) : (g.originalUrl || '');
+                    const normVal = (typeof g.value === 'string' && window.normalizeMediaUrl) ? window.normalizeMediaUrl(g.value) : (g.value || '');
+                    const targetHttp = (typeof normOrig === 'string' && /^https?:\/\//i.test(normOrig))
+                        ? normOrig
+                        : (typeof normVal === 'string' && /^https?:\/\//i.test(normVal) ? normVal : null);
+                    resolvedTargetHttp = targetHttp;
+                    if (targetHttp && !window.isVideoResource(targetHttp)) {
+                        g.originalUrl = targetHttp;
+                        try {
+                            hiResSource = await window.fetchImageAsBase64(targetHttp, imageCache);
+                        } catch (e) {
+                            if (window.StageThumbPool && window.StageThumbPool.getExistingPreviewDataUrl) {
+                                try { hiResSource = await window.StageThumbPool.getExistingPreviewDataUrl(targetHttp); } catch (e0) {}
+                            }
+                            if (!hiResSource && window.StageThumbPool && window.StageThumbPool.fetchRawImageBlob) {
+                                try {
+                                    const rawBlob = await window.StageThumbPool.fetchRawImageBlob(targetHttp);
+                                    if (rawBlob) {
+                                        hiResSource = await new Promise((res, rej) => {
+                                            const fr = new FileReader();
+                                            fr.onloadend = () => res(fr.result);
+                                            fr.onerror = rej;
+                                            fr.readAsDataURL(rawBlob);
+                                        });
+                                    }
+                                } catch (e2) {}
+                            }
+                        }
+                    } else if (typeof g.value === 'string' && g.value.startsWith('data:')) {
+                        hiResSource = g.value;
+                    } else if (typeof g.value === 'string' && g.value.startsWith('blob:')) {
+                        try {
+                            const bResp = await fetch(g.value);
+                            const bBlob = await bResp.blob();
+                            hiResSource = await new Promise((res, rej) => {
+                                const fr = new FileReader();
+                                fr.onloadend = () => res(fr.result);
+                                fr.onerror = rej;
+                                fr.readAsDataURL(bBlob);
+                            });
+                        } catch (e) {}
+                    }
+                }
+
+                if (!hiResSource && resolvedTargetHttp && window.StageThumbPool && window.StageThumbPool.getExistingPreviewDataUrl) {
+                    try { hiResSource = await window.StageThumbPool.getExistingPreviewDataUrl(resolvedTargetHttp); } catch (e) {}
+                }
+
+                if (!hiResSource && stageBlobFallback) {
+                    if (stageBlobFallback.startsWith('data:')) {
+                        hiResSource = stageBlobFallback;
+                    } else if (stageBlobFallback.startsWith('blob:')) {
+                        try {
+                            const bResp = await fetch(stageBlobFallback);
+                            const bBlob = await bResp.blob();
+                            hiResSource = await new Promise((res, rej) => {
+                                const fr = new FileReader();
+                                fr.onloadend = () => res(fr.result);
+                                fr.onerror = rej;
+                                fr.readAsDataURL(bBlob);
+                            });
+                        } catch (e) {}
+                    }
+                }
+
+                if (hiResSource) {
+                    g._exportInlineUrl = hiResSource;
+                }
+
+                const hasExplicitCrop = (item.savedElementsMap && item.savedElementsMap[key] && item.savedElementsMap[key].hasExplicitCrop) ||
+                    (g.panX !== undefined && g.panX !== 50) || (g.panY !== undefined && g.panY !== 50) || (g.zoom !== undefined && g.zoom !== 100);
+                if (hasExplicitCrop) {
+                    (g.elements || []).forEach(x => updateImageElementStyle(x.dom, g));
+                } else {
+                    const cropProms = [];
+                    (g.elements || []).forEach(x => cropProms.push(window.applySmartCropToElement(x.dom, hiResSource || g.value, g)));
+                    await Promise.all(cropProms);
+                    // Hesaplanan akıllı kadraj koordinatını ana karta da yaz ki bir daha hesaplanmasın
+                    if (item.groups[key] && g.panX !== undefined) {
+                        item.groups[key].panX = g.panX;
+                        item.groups[key].panY = g.panY;
+                    }
+                }
+            }
+
+            if (window.syncAutoLayoutCollapses) {
+                try { window.syncAutoLayoutCollapses(wr); } catch (e) {}
+            }
+            if (window.finalizeFigmaGroupsInWrapper) {
+                try { window.finalizeFigmaGroupsInWrapper(wr, exportGroups); } catch (e) {}
+            }
+            if (!forVideo && window.waitForMediaToLoad) {
+                try { await window.waitForMediaToLoad(wr); } catch (e) {}
+            }
+            void wr.offsetHeight;
+            await window.fastMicroYield();
+
             const cleanup = () => {
                 try {
                     wr.querySelectorAll('video').forEach(v => {
@@ -39285,205 +38930,7 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
                     }
                 } catch (e) {}
             };
-
-            const blobToSafeImageDataUrl = async (rawBlob) => {
-                if (!rawBlob) return null;
-                let safeBlob = rawBlob;
-                if (window.StudioProxyMesh && typeof window.StudioProxyMesh.sniffValidImageBlob === 'function') {
-                    try { safeBlob = await window.StudioProxyMesh.sniffValidImageBlob(rawBlob); } catch (e) {}
-                }
-                const out = await new Promise((res, rej) => {
-                    const fr = new FileReader();
-                    fr.onloadend = () => res(fr.result);
-                    fr.onerror = rej;
-                    fr.readAsDataURL(safeBlob);
-                });
-                return (out && typeof out === 'string' && out.startsWith('data:image')) ? out : null;
-            };
-
-            try {
-                // Geçici export grup kopyası oluştur (Base64 asla ana item.groups içine sızmaz!)
-                const exportGroups = {};
-                for (const k in item.groups) {
-                    if (k.startsWith('__')) {
-                        exportGroups[k] = JSON.parse(JSON.stringify(item.groups[k]));
-                    } else if (item.groups[k]) {
-                        exportGroups[k] = { ...item.groups[k], elements: [], whiteElements: [], redElements: [] };
-                        delete exportGroups[k]._stageDisplayUrl;
-                        delete exportGroups[k]._exportInlineUrl;
-                    }
-                }
-
-                bindAndApplyGroupsToWrapperDom(wr, fw.name, exportGroups, item.savedElementsMap, item.rowData, item.hotelName, true);
-
-                // Yüksek çözünürlüklü görselleri yükle (Video renderda gizlenecek arka plan IMAGE katmanlarında ağır smartcrop & DOM resim yüklemesini atla!)
-                for (const key in exportGroups) {
-                    if (key.startsWith('__')) continue;
-                    const g = exportGroups[key];
-                    if (!g || g.type !== 'IMAGE') continue;
-
-                    if (forVideo) {
-                        const normOrig = (typeof g.originalUrl === 'string' && window.normalizeMediaUrl) ? window.normalizeMediaUrl(g.originalUrl) : (g.originalUrl || '');
-                        const normVal = (typeof g.value === 'string' && window.normalizeMediaUrl) ? window.normalizeMediaUrl(g.value) : (g.value || '');
-                        const targetHttp = (typeof normOrig === 'string' && /^https?:\/\//i.test(normOrig))
-                            ? normOrig
-                            : (typeof normVal === 'string' && /^https?:\/\//i.test(normVal) ? normVal : null);
-                        if (targetHttp) {
-                            g.originalUrl = targetHttp;
-                            const cachedB64 = (imageCache && imageCache[targetHttp]) || (window.__globalImageCache && window.__globalImageCache[targetHttp]) || null;
-                            if (cachedB64) g._exportInlineUrl = cachedB64;
-                        } else if (typeof g.value === 'string' && g.value.startsWith('data:')) {
-                            g._exportInlineUrl = g.value;
-                        }
-                        continue;
-                    }
-
-                    const stageBlobFallback = (item.groups && item.groups[key] && typeof item.groups[key]._stageDisplayUrl === 'string')
-                        ? item.groups[key]._stageDisplayUrl
-                        : null;
-
-                    const localFile = (g.value instanceof Blob) ? g.value : resolveLocalFileForCard(g.value, item.rawHotelName || item.hotelName);
-                    let hiResSource = null;
-                    let resolvedTargetHttp = null;
-                    if (localFile) {
-                        if (localFile.type && localFile.type.startsWith('video/')) {
-                            g.value = localFile;
-                            (g.elements || []).forEach(x => updateImageElementStyle(x.dom, g));
-                            continue;
-                        } else {
-                            try {
-                                hiResSource = await blobToSafeImageDataUrl(localFile);
-                            } catch (e) {}
-                        }
-                    } else {
-                        const normOrig = (typeof g.originalUrl === 'string' && window.normalizeMediaUrl) ? window.normalizeMediaUrl(g.originalUrl) : (g.originalUrl || '');
-                        const normVal = (typeof g.value === 'string' && window.normalizeMediaUrl) ? window.normalizeMediaUrl(g.value) : (g.value || '');
-                        const targetHttp = (typeof normOrig === 'string' && /^https?:\/\//i.test(normOrig))
-                            ? normOrig
-                            : (typeof normVal === 'string' && /^https?:\/\//i.test(normVal) ? normVal : null);
-                        resolvedTargetHttp = targetHttp;
-                        if (targetHttp && !window.isVideoResource(targetHttp)) {
-                            g.originalUrl = targetHttp;
-                            try {
-                                hiResSource = await window.fetchImageAsBase64(targetHttp, imageCache, { forExport: true, priority: 'high' });
-                            } catch (e) {
-                                if (window.StageThumbPool && window.StageThumbPool.getExistingPreviewDataUrl) {
-                                    try { hiResSource = await window.StageThumbPool.getExistingPreviewDataUrl(targetHttp); } catch (e0) {}
-                                }
-                                if (!hiResSource && window.StageThumbPool && window.StageThumbPool.fetchRawImageBlob) {
-                                    try {
-                                        const rawBlob = await window.StageThumbPool.fetchRawImageBlob(targetHttp, { forExport: true, priority: 'high' });
-                                        if (rawBlob) hiResSource = await blobToSafeImageDataUrl(rawBlob);
-                                    } catch (e2) {}
-                                }
-                            }
-                        } else if (typeof g.value === 'string' && g.value.startsWith('data:image')) {
-                            hiResSource = g.value;
-                        } else if (typeof g.value === 'string' && g.value.startsWith('blob:')) {
-                            try {
-                                const bResp = await fetch(g.value);
-                                const bBlob = await bResp.blob();
-                                hiResSource = await blobToSafeImageDataUrl(bBlob);
-                            } catch (e) {}
-                        }
-                    }
-
-                    if (!hiResSource && resolvedTargetHttp && window.StageThumbPool && window.StageThumbPool.getExistingPreviewDataUrl) {
-                        try { hiResSource = await window.StageThumbPool.getExistingPreviewDataUrl(resolvedTargetHttp); } catch (e) {}
-                    }
-
-                    if (!hiResSource && stageBlobFallback) {
-                        if (stageBlobFallback.startsWith('data:image')) {
-                            hiResSource = stageBlobFallback;
-                        } else if (stageBlobFallback.startsWith('blob:')) {
-                            try {
-                                const bResp = await fetch(stageBlobFallback);
-                                const bBlob = await bResp.blob();
-                                hiResSource = await blobToSafeImageDataUrl(bBlob);
-                            } catch (e) {}
-                        }
-                    }
-
-                    // Canlı sahne kartında yüklenmiş bir blob URL varsa son çare olarak onu kurtar
-                    if (!hiResSource && item.isMounted && item.wrapper && g.elements && g.elements.length > 0) {
-                        for (let elIdx = 0; elIdx < g.elements.length && !hiResSource; elIdx++) {
-                            const ref = g.elements[elIdx]?.editRef;
-                            if (!ref) continue;
-                            const liveEl = item.wrapper.querySelector(`[data-edit-ref="${CSS.escape(ref)}"]`);
-                            if (!liveEl) continue;
-                            const liveBg = (liveEl.style.backgroundImage || '') + ' ' + (liveEl.style.background || '');
-                            const bm = liveBg.match(/blob:[^"')]+/);
-                            if (bm && bm[0]) {
-                                try {
-                                    const bResp = await fetch(bm[0]);
-                                    const bBlob = await bResp.blob();
-                                    hiResSource = await blobToSafeImageDataUrl(bBlob);
-                                } catch (e) {}
-                            }
-                        }
-                    }
-
-                    // Son kurtarma: Devre kesicileri tazeleyip garantili JPEG/PNG dönüşümüyle 1 kez daha zorla çek!
-                    if (!hiResSource && resolvedTargetHttp && !window.isVideoResource(resolvedTargetHttp) && window.StudioProxyMesh) {
-                        try {
-                            window.StudioProxyMesh.resetTransientCooldowns && window.StudioProxyMesh.resetTransientCooldowns();
-                            const isPngLike = /\.(png|webp|gif|svg)(\?|$)/i.test(resolvedTargetHttp);
-                            const rescueBlob = await window.StudioProxyMesh.fetchImageBlob(resolvedTargetHttp, {
-                                forExport: true,
-                                priority: 'high',
-                                skipVault: true,
-                                maxW: 1600,
-                                quality: 88,
-                                forceOutput: isPngLike ? 'png' : 'jpg',
-                                forceRescue: true,
-                                saveToMainVault: true
-                            });
-                            if (rescueBlob) hiResSource = await blobToSafeImageDataUrl(rescueBlob);
-                        } catch (rescueErr) {}
-                    }
-
-                    // BEYAZ ÇIKTI KALKANI: CSV görseli hiçbir kaynaktan çekilemediyse sessizce beyaz JPG basmak yerine hatayı bildir ki otomatik yeniden denensin!
-                    if (resolvedTargetHttp && !window.isVideoResource(resolvedTargetHttp) && (!hiResSource || !hiResSource.startsWith('data:image'))) {
-                        throw new Error(`CSV görseli çekilemedi (${item.hotelName}): ${resolvedTargetHttp}`);
-                    }
-
-                    if (hiResSource) {
-                        g._exportInlineUrl = hiResSource;
-                    }
-
-                    const hasExplicitCrop = (item.savedElementsMap && item.savedElementsMap[key] && item.savedElementsMap[key].hasExplicitCrop) ||
-                        (g.panX !== undefined && g.panX !== 50) || (g.panY !== undefined && g.panY !== 50) || (g.zoom !== undefined && g.zoom !== 100);
-                    if (hasExplicitCrop) {
-                        (g.elements || []).forEach(x => updateImageElementStyle(x.dom, g));
-                    } else {
-                        const cropProms = [];
-                        (g.elements || []).forEach(x => cropProms.push(window.applySmartCropToElement(x.dom, hiResSource || g.value, g)));
-                        await Promise.all(cropProms);
-                        // Hesaplanan akıllı kadraj koordinatını ana karta da yaz ki bir daha hesaplanmasın
-                        if (item.groups[key] && g.panX !== undefined) {
-                            item.groups[key].panX = g.panX;
-                            item.groups[key].panY = g.panY;
-                        }
-                    }
-                }
-
-                if (window.syncAutoLayoutCollapses) {
-                    try { window.syncAutoLayoutCollapses(wr); } catch (e) {}
-                }
-                if (window.finalizeFigmaGroupsInWrapper) {
-                    try { window.finalizeFigmaGroupsInWrapper(wr, exportGroups); } catch (e) {}
-                }
-                if (!forVideo && window.waitForMediaToLoad) {
-                    try { await window.waitForMediaToLoad(wr); } catch (e) {}
-                }
-                void wr.offsetHeight;
-                await window.fastMicroYield();
-
-                return { wr, w, h, atmCss, exportGroups, cleanup };
-            } catch (matErr) {
-                cleanup();
-                throw matErr;
-            }
+            return { wr, w, h, atmCss, exportGroups, cleanup };
         }
 
         // V66 ÖN-HAZIRLIK PİPELİNE YARDIMCISI: Şu anki kart GPU'da render/kodlama alırken sıradaki kartı arka planda hazırlar (0ms bekleme!)
@@ -39589,7 +39036,6 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
 
             await window.StudioRenderGuard.runExclusive(`Toplu Önizleme (${activeCardItems.length})`, async () => {
                 window.isBatchRenderActive = true;
-                window.__pauseStageMediaForExport = true;
                 window.isRenderCancelled = false;
                 let autoRetries = 0;
                 let okCount = 0;
@@ -39597,7 +39043,7 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
                 const saveQueue = window.createOrderedSaveQueue ? window.createOrderedSaveQueue(2) : null;
                 try {
                     if (format === 'webm' || format === 'mp4') {
-                        prefetchUpcomingCardImages(activeCardItems, 0, 2, maxImgs);
+                        prefetchUpcomingCardImages(activeCardItems, 0, 3, maxImgs);
                         for (let idx = 0; idx < activeCardItems.length; idx++) {
                             while (window.isRenderPaused && !window.isRenderCancelled) {
                                 await new Promise(r => setTimeout(r, 120));
@@ -39607,7 +39053,7 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
                             const outFilePath = window.formatExportFileName(pattern, item.hotelName, item.frameName, format, idx + 1 + cpInfo.skippedCount, { rawHotelName: item.rawHotelName, mediaSlot: item.mediaSlot });
                             window.setRenderModalBatchInfo(idx + 1, activeCardItems.length, 'Toplu Video Render');
                             window.StudioRenderGuard.setTeamRenderStatus({ active: true, current: idx + 1, total: activeCardItems.length, format: format.toUpperCase() });
-                            prefetchUpcomingCardImages(activeCardItems, idx + 1, 2, maxImgs);
+                            prefetchUpcomingCardImages(activeCardItems, idx + 1, 3, maxImgs);
                             let preppedHandle = null;
                             if (nextPrep && nextPrep.idx === idx) {
                                 preppedHandle = nextPrep;
@@ -39626,9 +39072,8 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
                                         autoRetries++;
                                         if (window.StudioDiagnostics) window.StudioDiagnostics.stats.retries++;
                                         if (nextPrep) { await disposeLookaheadPrep(nextPrep); nextPrep = null; }
-                                        window.StudioProxyMesh && window.StudioProxyMesh.resetTransientCooldowns && window.StudioProxyMesh.resetTransientCooldowns();
                                         await window.purgeRenderMemoryNow(imageCache, 18);
-                                        await window.macroYield(260);
+                                        await window.macroYield(160);
                                     }
                                     if (tryNo === 1 && preppedHandle) {
                                         const res = await preppedHandle.promise;
@@ -39682,14 +39127,14 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
                         const startT = performance.now();
                         window.openLiveImageRenderModal(scale, format, activeCardItems.length, 'Toplu Görsel Render');
                         window.setRenderModalEngineBadge && window.setRenderModalEngineBadge(`⚡ 2D GPU Hibrit Turbo (${scale}x)`, 'emerald');
-                        prefetchUpcomingCardImages(activeCardItems, 0, 3);
+                        prefetchUpcomingCardImages(activeCardItems, 0, 5);
                         for (let idx = 0; idx < activeCardItems.length; idx++) {
                             while (window.isRenderPaused && !window.isRenderCancelled) {
                                 await new Promise(r => setTimeout(r, 120));
                             }
                             if (window.isRenderCancelled) break;
                             const item = activeCardItems[idx];
-                            prefetchUpcomingCardImages(activeCardItems, idx + 1, 3);
+                            prefetchUpcomingCardImages(activeCardItems, idx + 1, 4);
                             const outFilePath = window.formatExportFileName(pattern, item.hotelName, item.frameName, format, idx + 1 + cpInfo.skippedCount, { rawHotelName: item.rawHotelName, mediaSlot: item.mediaSlot });
                             window.StudioRenderGuard.setTeamRenderStatus({ active: true, current: idx + 1, total: activeCardItems.length, format: format.toUpperCase() });
                             let preppedHandle = null;
@@ -39709,9 +39154,8 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
                                         autoRetries++;
                                         if (window.StudioDiagnostics) window.StudioDiagnostics.stats.retries++;
                                         if (nextPrep) { await disposeLookaheadPrep(nextPrep); nextPrep = null; }
-                                        window.StudioProxyMesh && window.StudioProxyMesh.resetTransientCooldowns && window.StudioProxyMesh.resetTransientCooldowns();
                                         await window.purgeRenderMemoryNow(imageCache, 18);
-                                        await window.macroYield(260);
+                                        await window.macroYield(160);
                                     }
                                     if (tryNo === 1 && preppedHandle) {
                                         const res = await preppedHandle.promise;
@@ -39807,7 +39251,6 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
                         window.StudioBatchCheckpoint.flush(cpInfo.sig);
                     }
                     window.isBatchRenderActive = false;
-                    window.__pauseStageMediaForExport = false;
                     window.setRenderModalBatchInfo(0, 0);
                     window.setRenderModalEngineBadge && window.setRenderModalEngineBadge('');
                     window.hideLiveRenderModal();
@@ -39933,7 +39376,6 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
             const failedVirtualItems = [];
             await window.StudioRenderGuard.runExclusive(`Toplu Üretim (${activeTotalOps})`, async () => {
                 window.isBatchRenderActive = true;
-                window.__pauseStageMediaForExport = true;
                 window.isRenderCancelled = false;
                 let autoRetries = 0;
                 let okCount = 0;
@@ -39943,9 +39385,9 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
                 if (!isBatchVideoFormat) {
                     window.openLiveImageRenderModal(scale, format, activeTotalOps, 'Toplu Görsel Üretim');
                     window.setRenderModalEngineBadge && window.setRenderModalEngineBadge(`⚡ 2D GPU Hibrit Turbo (${scale}x)`, 'emerald');
-                    prefetchUpcomingCardImages(activeQueue, 0, 3, 0);
+                    prefetchUpcomingCardImages(activeQueue, 0, 5, 0);
                 } else {
-                    prefetchUpcomingCardImages(activeQueue, 0, 2, maxImgs);
+                    prefetchUpcomingCardImages(activeQueue, 0, 3, maxImgs);
                 }
 
                 try {
@@ -39956,7 +39398,7 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
                         if (window.isRenderCancelled) break;
 
                         const vItem = activeQueue[idx];
-                        prefetchUpcomingCardImages(activeQueue, idx + 1, isBatchVideoFormat ? 2 : 3, isBatchVideoFormat ? maxImgs : 0);
+                        prefetchUpcomingCardImages(activeQueue, idx + 1, isBatchVideoFormat ? 3 : 4, isBatchVideoFormat ? maxImgs : 0);
                         const outFilePath = window.formatExportFileName(pattern, vItem.hotelName, vItem.frameName, format, idx + 1 + cpInfo.skippedCount, { rawHotelName: vItem.rawHotelName, mediaSlot: vItem.mediaSlot });
                         window.setRenderModalBatchInfo(idx + 1, activeTotalOps, 'Toplu Üretim');
                         window.StudioRenderGuard.setTeamRenderStatus({ active: true, current: idx + 1, total: activeTotalOps, format: format.toUpperCase() });
@@ -39980,9 +39422,8 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
                                     autoRetries++;
                                     if (window.StudioDiagnostics) window.StudioDiagnostics.stats.retries++;
                                     if (nextPrep) { await disposeLookaheadPrep(nextPrep); nextPrep = null; }
-                                    window.StudioProxyMesh && window.StudioProxyMesh.resetTransientCooldowns && window.StudioProxyMesh.resetTransientCooldowns();
                                     await window.purgeRenderMemoryNow(imageCache, 18);
-                                    await window.macroYield(260);
+                                    await window.macroYield(160);
                                 }
                                 if (tryNo === 1 && preppedHandle) {
                                     const res = await preppedHandle.promise;
@@ -40113,7 +39554,6 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
                         window.StudioBatchCheckpoint.flush(cpInfo.sig);
                     }
                     window.isBatchRenderActive = false;
-                    window.__pauseStageMediaForExport = false;
                     window.setRenderModalBatchInfo(0, 0);
                     window.setRenderModalEngineBadge && window.setRenderModalEngineBadge('');
                     window.hideLiveRenderModal();
