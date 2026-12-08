@@ -4505,30 +4505,13 @@
                             return primaryImgGroup._exportInlineUrl;
                         } else {
                             let resolvedB64 = (imageCache && imageCache[trimmed]) || (window.__globalImageCache && window.__globalImageCache[trimmed]) || null;
+                            if (!resolvedB64 && window.StageThumbPool && window.StageThumbPool.getExistingPreviewDataUrl) {
+                                try { resolvedB64 = await window.StageThumbPool.getExistingPreviewDataUrl(trimmed); } catch (e0) {}
+                            }
                             if (!resolvedB64) {
                                 try {
                                     resolvedB64 = await window.fetchImageAsBase64(trimmed, imageCache, { forExport: true, priority: 'high' });
-                                } catch (e) {
-                                    if (window.StageThumbPool && window.StageThumbPool.getExistingPreviewDataUrl) {
-                                        try { resolvedB64 = await window.StageThumbPool.getExistingPreviewDataUrl(trimmed); } catch (e0) {}
-                                    }
-                                    if (!resolvedB64 && window.StageThumbPool && window.StageThumbPool.fetchRawImageBlob) {
-                                        try {
-                                            const rawBlob = await window.StageThumbPool.fetchRawImageBlob(trimmed, { forExport: true, priority: 'high' });
-                                            if (rawBlob) {
-                                                const safeB = (window.StudioProxyMesh && window.StudioProxyMesh.sniffValidImageBlob)
-                                                    ? await window.StudioProxyMesh.sniffValidImageBlob(rawBlob).catch(() => rawBlob)
-                                                    : rawBlob;
-                                                resolvedB64 = await new Promise((res, rej) => {
-                                                    const fr = new FileReader();
-                                                    fr.onloadend = () => res(fr.result);
-                                                    fr.onerror = rej;
-                                                    fr.readAsDataURL(safeB);
-                                                });
-                                            }
-                                        } catch (e2) {}
-                                    }
-                                }
+                                } catch (e) {}
                             }
                             if (resolvedB64) {
                                 return resolvedB64;
@@ -10986,6 +10969,69 @@
             }
         };
 
+        // Çıktıda metin/rozet çizilmiş olsa bile otel fotoğrafı bölgesinin beyaz/boş düşüp düşmediğini doğrular
+        window.isCanvasPhotoMissingOrWhite = function(srcCanvas, photoLayers, logicalW, logicalH) {
+            if (!srcCanvas || srcCanvas.width <= 0 || srcCanvas.height <= 0) return true;
+            if (!Array.isArray(photoLayers) || photoLayers.length === 0) return false;
+            const lw = Math.max(1, Number(logicalW) || srcCanvas.width);
+            const lh = Math.max(1, Number(logicalH) || srcCanvas.height);
+            const sxScale = srcCanvas.width / lw;
+            const syScale = srcCanvas.height / lh;
+            try {
+                const probe = window.__photoCheckProbeCanvas || (window.__photoCheckProbeCanvas = document.createElement('canvas'));
+                const pCtx = probe.getContext('2d', { willReadFrequently: true });
+                if (!pCtx) return false;
+
+                for (let idx = 0; idx < photoLayers.length; idx++) {
+                    const pl = photoLayers[idx];
+                    if (!pl || !pl.img || pl.w <= 8 || pl.h <= 8) continue;
+                    if (Number.isFinite(pl.opacity) && pl.opacity <= 0.25) continue;
+                    // Yalnızca sahnenin anlamlı bir alanını kaplayan ana görselleri kontrol et
+                    if ((pl.w * pl.h) < (lw * lh * 0.20)) continue;
+
+                    // Önce kaynak fotoğrafın kendisi zaten tamamen bembeyaz mı kontrol et
+                    probe.width = 12;
+                    probe.height = 12;
+                    pCtx.clearRect(0, 0, 12, 12);
+                    pCtx.drawImage(pl.img, 0, 0, 12, 12);
+                    const srcData = pCtx.getImageData(0, 0, 12, 12).data;
+                    let srcWhiteOrTrans = 0;
+                    const srcTotal = 144;
+                    for (let i = 0; i < srcData.length; i += 4) {
+                        if (srcData[i + 3] <= 8 || (srcData[i] >= 251 && srcData[i + 1] >= 251 && srcData[i + 2] >= 251)) {
+                            srcWhiteOrTrans++;
+                        }
+                    }
+                    if ((srcWhiteOrTrans / srcTotal) >= 0.45) continue;
+
+                    // Çıktı tuvalinde fotoğrafın kapladığı bölgeyi örnekle
+                    const rx = Math.max(0, Math.min(srcCanvas.width - 1, Math.floor(pl.x * sxScale)));
+                    const ry = Math.max(0, Math.min(srcCanvas.height - 1, Math.floor(pl.y * syScale)));
+                    const rw = Math.max(2, Math.min(srcCanvas.width - rx, Math.ceil(pl.w * sxScale)));
+                    const rh = Math.max(2, Math.min(srcCanvas.height - ry, Math.ceil(pl.h * syScale)));
+
+                    probe.width = 24;
+                    probe.height = 24;
+                    pCtx.clearRect(0, 0, 24, 24);
+                    pCtx.drawImage(srcCanvas, rx, ry, rw, rh, 0, 0, 24, 24);
+                    const outData = pCtx.getImageData(0, 0, 24, 24).data;
+                    let outWhiteOrTrans = 0;
+                    const outTotal = 24 * 24;
+                    for (let i = 0; i < outData.length; i += 4) {
+                        if (outData[i + 3] <= 8 || (outData[i] >= 252 && outData[i + 1] >= 252 && outData[i + 2] >= 252)) {
+                            outWhiteOrTrans++;
+                        }
+                    }
+                    if ((outWhiteOrTrans / outTotal) > 0.88) {
+                        return true;
+                    }
+                }
+            } catch (e) {
+                return false;
+            }
+            return false;
+        };
+
         window.drawCssBackgroundPhotoToCanvas = function(ctx, imgEl, destX, destY, destW, destH, bgSizeStr, bgPosStr, bgImageStr, borderRadius = 0) {
             if (!ctx || !imgEl || destW <= 0 || destH <= 0) return;
             const iw = imgEl.naturalWidth || imgEl.width || destW;
@@ -11317,22 +11363,6 @@
                 if (!res && window.StageThumbPool && window.StageThumbPool.getExistingPreviewDataUrl) {
                     try { res = await window.StageThumbPool.getExistingPreviewDataUrl(httpUrl); } catch (e) {}
                 }
-                if (!res && window.StageThumbPool && window.StageThumbPool.fetchRawImageBlob) {
-                    try {
-                        const rawBlob = await window.StageThumbPool.fetchRawImageBlob(httpUrl, { forExport: true, priority: 'high' });
-                        if (rawBlob) {
-                            const safeB = (window.StudioProxyMesh && window.StudioProxyMesh.sniffValidImageBlob)
-                                ? await window.StudioProxyMesh.sniffValidImageBlob(rawBlob).catch(() => rawBlob)
-                                : rawBlob;
-                            res = await new Promise((resolveR, rej) => {
-                                const fr = new FileReader();
-                                fr.onloadend = () => resolveR(fr.result);
-                                fr.onerror = rej;
-                                fr.readAsDataURL(safeB);
-                            });
-                        }
-                    } catch (e2) {}
-                }
                 return (res && typeof res === 'string' && res.startsWith('data:image')) ? res : null;
             };
 
@@ -11471,6 +11501,7 @@
                     const prevBgImg = el.style.backgroundImage;
                     const prevBgSize = el.style.backgroundSize;
                     const prevBgPos = el.style.backgroundPosition;
+                    const prevBgRepeat = el.style.backgroundRepeat;
                     const prevPos = el.style.position;
 
                     let cs = null;
@@ -11569,17 +11600,27 @@
                         } catch (bakeErr) {}
                     }
 
-                    if (prevBgImg && prevBgImg.includes('linear-gradient')) {
-                        el.style.backgroundImage = prevBgImg.replace(/url\((?:"(?:\\.|[^"])*"|'(?:\\.|[^'])*'|[^)]*)\)/i, `url("${resolvedB64}")`);
+                    const effBgRepeat = prevBgRepeat || (cs && cs.backgroundRepeat) || 'no-repeat';
+                    if (effBgImgForGrad && effBgImgForGrad.includes('linear-gradient')) {
+                        el.style.backgroundImage = effBgImgForGrad.replace(/url\((?:"(?:\\.|[^"])*"|'(?:\\.|[^'])*'|[^)]*)\)/gi, `url("${resolvedB64}")`);
+                        if (effBgSize) el.style.backgroundSize = effBgSize;
+                        if (effBgPos) el.style.backgroundPosition = effBgPos;
+                        el.style.backgroundRepeat = effBgRepeat;
                     } else {
                         el.style.background = 'none';
                         el.style.backgroundColor = 'transparent';
                         el.style.backgroundImage = `url("${resolvedB64}")`;
+                        el.style.backgroundSize = effBgSize;
+                        el.style.backgroundPosition = effBgPos;
+                        el.style.backgroundRepeat = effBgRepeat;
                     }
                     restoreCallbacks.push(() => {
                         el.style.background = prevBg;
                         el.style.backgroundColor = prevBgColor;
                         el.style.backgroundImage = prevBgImg;
+                        el.style.backgroundSize = prevBgSize;
+                        el.style.backgroundPosition = prevBgPos;
+                        el.style.backgroundRepeat = prevBgRepeat;
                     });
                 })());
             });
@@ -11625,7 +11666,7 @@
             };
         };
 
-        // V65 SAF 2D CANVAS ACİL KURTARMA RENDER MOTORU (htmlToImage/foreignObject zaman aşımı veya tarayıcı kısıtında devreye girer)
+        // V65 SAF 2D CANVAS ACİL KURTARMA RENDER MOTORU (Gerçek DOM Z-Order korumalı, asla fotoğrafın üstüne beyaz zemin boyamaz!)
         window.renderWrapperToCanvasNativeFallback = async function(wrapperEl, width, height, scale = 1, format = 'jpg', photoLayers = []) {
             const outW = Math.max(2, Math.round(width * scale));
             const outH = Math.max(2, Math.round(height * scale));
@@ -11644,12 +11685,28 @@
             const safeScaleX = wrapRect.width > 0 ? (wrapRect.width / width) : 1;
             const safeScaleY = wrapRect.height > 0 ? (wrapRect.height / height) : 1;
 
-            // 1) Önce arka plan / düzenlenebilir fotoğrafları çiz
+            const photoLayerByEl = new Map();
+            const drawnPhotos = new Set();
             (photoLayers || []).forEach(pl => {
-                if (!pl || !pl.img) return;
+                if (pl && pl.el && pl.img) photoLayerByEl.set(pl.el, pl);
+            });
+
+            const drawOnePhotoLayer = (pl) => {
+                if (!pl || !pl.img || drawnPhotos.has(pl)) return;
+                drawnPhotos.add(pl);
                 ctx.save();
                 if (pl.filter && pl.filter !== 'none') ctx.filter = pl.filter;
                 if (Number.isFinite(pl.opacity)) ctx.globalAlpha = Math.max(0, Math.min(1, pl.opacity));
+                const tfStr = pl.el && pl.el.style ? (pl.el.style.transform || '') : '';
+                const flipX = tfStr.includes('scale(-1');
+                const flipY = /scale\([^,]+,\s*-1/.test(tfStr);
+                if (flipX || flipY) {
+                    const cx = (pl.x + pl.w * 0.5) * scale;
+                    const cy = (pl.y + pl.h * 0.5) * scale;
+                    ctx.translate(cx, cy);
+                    ctx.scale(flipX ? -1 : 1, flipY ? -1 : 1);
+                    ctx.translate(-cx, -cy);
+                }
                 window.drawCssBackgroundPhotoToCanvas(
                     ctx, pl.img,
                     pl.x * scale, pl.y * scale,
@@ -11658,13 +11715,56 @@
                     (pl.borderRadius || 0) * scale
                 );
                 ctx.restore();
-            });
+            };
 
-            // 2) Kutu zeminlerini, gölgeleri, vektör SVG'leri ve metinleri sırayla çiz
+            const drawLinearGradientBox = (bgImgStr, x, y, w, h, br) => {
+                if (!bgImgStr || !bgImgStr.includes('linear-gradient')) return false;
+                const colors = bgImgStr.match(/rgba?\([^)]+\)|#[0-9a-fA-F]{3,8}/g);
+                if (!colors || colors.length < 2) return false;
+                const isHoriz = /90deg|to right/i.test(bgImgStr);
+                const grad = isHoriz
+                    ? ctx.createLinearGradient(x, y, x + w, y)
+                    : ctx.createLinearGradient(x, y, x, y + h);
+                colors.forEach((col, i) => {
+                    grad.addColorStop(i / Math.max(1, colors.length - 1), col);
+                });
+                ctx.fillStyle = grad;
+                if (br > 0 && ctx.roundRect) {
+                    ctx.beginPath();
+                    ctx.roundRect(x, y, w, h, Math.min(br, w / 2, h / 2));
+                    ctx.fill();
+                } else {
+                    ctx.fillRect(x, y, w, h);
+                }
+                return true;
+            };
+
+            // Eğer wrapperEl'in kendisi bir fotoğraf katmanıysa en altta çiz
+            if (photoLayerByEl.has(wrapperEl)) {
+                drawOnePhotoLayer(photoLayerByEl.get(wrapperEl));
+            }
+
+            // Metinleri milimetrik satır kırılımı & gölge desteğiyle çizmek için canlı DOM planını topla
+            const useHighFidelityText = Boolean(window._collectLiveNativeTextJobs && window._paintNativeTextJobsToCanvas);
+            let nativeTextPlan = null;
+            if (useHighFidelityText) {
+                try {
+                    nativeTextPlan = window._collectLiveNativeTextJobs(wrapperEl, null, width, height);
+                } catch (e) { nativeTextPlan = null; }
+            }
+            const nativeTextHandledEls = (nativeTextPlan && nativeTextPlan.jobs && nativeTextPlan.jobs.length > 0 && nativeTextPlan.maskedEls)
+                ? nativeTextPlan.maskedEls
+                : null;
+
+            // Gerçek DOM çizim sırasıyla (parent -> child) kutu zeminlerini, fotoğrafları, SVG'leri ve metinleri çiz!
+            // (rootFigmaDiv'in beyaz zemini altındaki fotoğraf katmanlarından ÖNCE çizildiği için fotoğrafı ASLA kapatmaz!)
             const allNodes = Array.from(wrapperEl.querySelectorAll('*'));
             for (const node of allNodes) {
                 if (!node || !node.tagName) continue;
                 if (node.classList && (node.classList.contains('export-exclude') || node.classList.contains('figma-canvas-selection-overlay') || node.classList.contains('ae-layer-wireframe') || node.classList.contains('preview-overlay-canvas'))) continue;
+                if (node.classList && node.classList.contains('export-baked-photo') && node.parentElement && photoLayerByEl.has(node.parentElement)) continue;
+                if (node.closest && node.closest('svg') && node.tagName.toLowerCase() !== 'svg') continue;
+
                 const cs = window.getComputedStyle(node);
                 if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0.01) continue;
                 const r = node.getBoundingClientRect();
@@ -11675,22 +11775,33 @@
                 const h = (r.height / safeScaleY) * scale;
                 const br = (parseFloat(cs.borderRadius) || 0) * scale;
 
+                // Fotoğraf katmanıysa tam kendi DOM Z-Order sırasında çiz!
+                if (photoLayerByEl.has(node)) {
+                    drawOnePhotoLayer(photoLayerByEl.get(node));
+                } else {
+                    ctx.save();
+                    ctx.globalAlpha = Math.max(0, Math.min(1, parseFloat(cs.opacity) || 1));
+
+                    const bgColor = (cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent')
+                        ? cs.backgroundColor
+                        : (window.extractFigmaSolidBgColor ? window.extractFigmaSolidBgColor(node) : null);
+                    if (bgColor && bgColor !== 'rgba(0, 0, 0, 0)' && bgColor !== 'transparent') {
+                        ctx.fillStyle = bgColor;
+                        if (br > 0 && ctx.roundRect) {
+                            ctx.beginPath();
+                            ctx.roundRect(x, y, w, h, Math.min(br, w / 2, h / 2));
+                            ctx.fill();
+                        } else {
+                            ctx.fillRect(x, y, w, h);
+                        }
+                    } else if (cs.backgroundImage && cs.backgroundImage.includes('linear-gradient')) {
+                        drawLinearGradientBox(cs.backgroundImage, x, y, w, h, br);
+                    }
+                    ctx.restore();
+                }
+
                 ctx.save();
                 ctx.globalAlpha = Math.max(0, Math.min(1, parseFloat(cs.opacity) || 1));
-
-                const bgColor = (cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent')
-                    ? cs.backgroundColor
-                    : (window.extractFigmaSolidBgColor ? window.extractFigmaSolidBgColor(node) : null);
-                if (bgColor && bgColor !== 'rgba(0, 0, 0, 0)' && bgColor !== 'transparent') {
-                    ctx.fillStyle = bgColor;
-                    if (br > 0 && ctx.roundRect) {
-                        ctx.beginPath();
-                        ctx.roundRect(x, y, w, h, Math.min(br, w / 2, h / 2));
-                        ctx.fill();
-                    } else {
-                        ctx.fillRect(x, y, w, h);
-                    }
-                }
 
                 const bw = (parseFloat(cs.borderTopWidth) || 0) * scale;
                 if (bw > 0 && cs.borderTopStyle !== 'none' && cs.borderTopColor && cs.borderTopColor !== 'transparent') {
@@ -11706,7 +11817,21 @@
                 }
 
                 if (node.tagName === 'IMG' && node.complete && node.naturalWidth > 0) {
-                    try { ctx.drawImage(node, x, y, w, h); } catch (e) {}
+                    try {
+                        const objFit = (cs.objectFit || 'fill').toLowerCase();
+                        if (objFit === 'cover' || objFit === 'contain') {
+                            window.drawCssBackgroundPhotoToCanvas(ctx, node, x, y, w, h, objFit, cs.objectPosition || '50% 50%', '', br);
+                        } else {
+                            ctx.save();
+                            if (br > 0 && ctx.roundRect) {
+                                ctx.beginPath();
+                                ctx.roundRect(x, y, w, h, Math.min(br, w / 2, h / 2));
+                                ctx.clip();
+                            }
+                            ctx.drawImage(node, x, y, w, h);
+                            ctx.restore();
+                        }
+                    } catch (e) {}
                 } else if (node.tagName.toLowerCase() === 'svg') {
                     try {
                         const svgClone = node.cloneNode(true);
@@ -11716,7 +11841,7 @@
                         const sImg = await window.loadImageSafe(svgUrl, 1500);
                         if (sImg) ctx.drawImage(sImg, x, y, w, h);
                     } catch (e) {}
-                } else if (node.tagName === 'P' || (node.children.length === 0 && (node.innerText || '').trim().length > 0)) {
+                } else if ((!nativeTextHandledEls || !nativeTextHandledEls.has(node)) && (node.tagName === 'P' || (node.children.length === 0 && (node.innerText || '').trim().length > 0))) {
                     const txt = (node.innerText || '').trim();
                     if (txt) {
                         const fontSize = Math.max(8, (parseFloat(cs.fontSize) || 16) * scale);
@@ -11740,9 +11865,22 @@
                 }
                 ctx.restore();
             }
+
+            // Canlı DOM metinlerini piksel-birebir satır kırılımıyla çiz
+            if (nativeTextPlan && nativeTextPlan.jobs && nativeTextPlan.jobs.length > 0 && nativeTextPlan.targetRect) {
+                try {
+                    await window._paintNativeTextJobsToCanvas(c, nativeTextPlan.jobs, nativeTextPlan.targetRect, width, height);
+                } catch (e) {}
+            }
+
+            // DOM gezisinde denk gelmeyen kalıntı fotoğraf katmanı varsa güvenlik için çiz
+            (photoLayers || []).forEach(pl => {
+                if (pl && pl.img && !drawnPhotos.has(pl)) drawOnePhotoLayer(pl);
+            });
+
             if (window.StudioDiagnostics) {
                 window.StudioDiagnostics.stats.fallbackRenders++;
-                window.StudioDiagnostics.record('warn', 'Render Kurtarma', 'Saf 2D Canvas acil kurtarma motoru ile görsel başarıyla üretildi');
+                window.StudioDiagnostics.record('warn', 'Render Kurtarma', 'Saf 2D Canvas Z-Order kurtarma motoru ile görsel başarıyla üretildi');
             }
             return c;
         };
@@ -11976,7 +12114,12 @@
                     targetPhotos.forEach(pl => {
                         if (!pl || !pl.el) return;
                         savedDomCss.push({ el: pl.el, cssText: pl.el.style.cssText, cls: pl.el.className });
-                        if (pl.el.children && pl.el.children.length > 0) {
+                        const bakedChildren = pl.el.querySelectorAll(':scope > img.export-baked-photo');
+                        bakedChildren.forEach(bImg => {
+                            savedDomCss.push({ el: bImg, cssText: bImg.style.cssText, cls: bImg.className });
+                            bImg.style.setProperty('display', 'none', 'important');
+                        });
+                        if (pl.el.children && pl.el.children.length > bakedChildren.length) {
                             pl.el.style.setProperty('background', 'transparent', 'important');
                             pl.el.style.setProperty('background-color', 'transparent', 'important');
                             pl.el.style.setProperty('background-image', 'none', 'important');
@@ -12037,6 +12180,12 @@
                     return await window.renderWrapperToCanvasNativeFallback(workWrapper, width, height, Math.min(usedScale, 1.5), format, allPhotoLayers);
                 };
 
+                const isCanvasBrokenOrMissingPhoto = (cnv) => (
+                    !cnv ||
+                    window.isCanvasVisuallyBlank(cnv, blankCheckOpts) ||
+                    (window.isCanvasPhotoMissingOrWhite && window.isCanvasPhotoMissingOrWhite(cnv, allPhotoLayers, width, height))
+                );
+
                 if (hybridBgPhotos.length > 0) {
                     canvas = await renderHybridComposite(hybridBgPhotos, effectiveScale);
                 } else {
@@ -12048,19 +12197,14 @@
                         canvas = await runToCanvasPass(1, 9000);
                     }
 
-                    if (!canvas || window.isCanvasVisuallyBlank(canvas, blankCheckOpts)) {
+                    if (isCanvasBrokenOrMissingPhoto(canvas)) {
                         window.releaseCanvasMemory(canvas);
                         await window.macroYield(45);
                         canvas = await runToCanvasPass(1, 10000);
                     }
-
-                    if ((!canvas || window.isCanvasVisuallyBlank(canvas, blankCheckOpts)) && allPhotoLayers.length > 0) {
-                        window.releaseCanvasMemory(canvas);
-                        canvas = await renderHybridComposite(allPhotoLayers, Math.min(effectiveScale, 1.5));
-                    }
                 }
 
-                if (!canvas || window.isCanvasVisuallyBlank(canvas, blankCheckOpts)) {
+                if (isCanvasBrokenOrMissingPhoto(canvas)) {
                     window.releaseCanvasMemory(canvas);
                     canvas = await window.renderWrapperToCanvasNativeFallback(workWrapper, width, height, Math.min(effectiveScale, 1.5), format, allPhotoLayers);
                 }
@@ -13978,9 +14122,15 @@
                                 return null;
                             }
                             let img = await window.loadImageSafe(b64, 4500);
-                            if ((!img || img.width <= 0) && typeof b64 === 'string' && /^https?:\/\//i.test(b64) && window.StageThumbPool && window.StageThumbPool.getExistingPreviewDataUrl) {
-                                const prevDataUrl = await window.StageThumbPool.getExistingPreviewDataUrl(b64);
-                                if (prevDataUrl) img = await window.loadImageSafe(prevDataUrl, 4500);
+                            if ((!img || img.width <= 0) && typeof b64 === 'string' && /^https?:\/\//i.test(b64)) {
+                                let recoveredUrl = null;
+                                if (window.StageThumbPool && window.StageThumbPool.getExistingPreviewDataUrl) {
+                                    try { recoveredUrl = await window.StageThumbPool.getExistingPreviewDataUrl(b64); } catch (e) {}
+                                }
+                                if (!recoveredUrl && window.fetchImageAsBase64) {
+                                    try { recoveredUrl = await window.fetchImageAsBase64(b64, window.__globalImageCache, { forExport: true, priority: 'high' }); } catch (e) {}
+                                }
+                                if (recoveredUrl) img = await window.loadImageSafe(recoveredUrl, 5500);
                             }
                             if (img && img.width > 0) {
                                 const bmp = await window.prebakeAtmosphereBitmap(img, img.width, img.height, atmValue, width, height);
@@ -13992,6 +14142,7 @@
                     prebakedBgSlides.forEach(item => { if (item) validBgImages.push(item); });
                     
                     if (validBgImages.length === 0) { 
+                        if (typeof restoreSanitizedFg === 'function') { try { restoreSanitizedFg(); } catch (e) {} restoreSanitizedFg = null; }
                         animatableNodes.forEach(n => { n.el.style.opacity = '0'; if (n.isSub) n.parent.style.opacity = '0'; });
                         hiddenNodes.forEach(n => {
                             delete n.el.dataset.tempHiddenBg;
@@ -14001,8 +14152,13 @@
                         });
                         transparentNodes.forEach(n => { if (n.origBg !== undefined && n.origBg !== '') n.el.style.background = n.origBg; else n.el.style.removeProperty('background'); if (n.origBgCol !== undefined && n.origBgCol !== '') n.el.style.backgroundColor = n.origBgCol; else n.el.style.removeProperty('background-color'); });
                         wrapperEl.style.background = wrapperEl.dataset.origBg || ''; wrapperEl.style.backgroundColor = wrapperEl.dataset.origBgColor || '';
+                        let restoreBgFallbackInline = null;
+                        if (window.ensureWrapperImagesInlined) {
+                            try { restoreBgFallbackInline = await window.ensureWrapperImagesInlined(wrapperEl, 1); } catch (e) {}
+                        }
                         const fontCSS = await window.getFastFontEmbedCSS(wrapperEl);
                         const bgCanvas = await window.safeHtmlToCanvasWithFonts(wrapperEl, { width: width, height: height, style: { transform: 'none', transformOrigin: 'top left', position: 'relative', left: '0px', top: '0px', margin: '0px', filter: 'none' }, useCORS: true, pixelRatio: 1, fontEmbedCSS: fontCSS, skipAutoScale: true, cacheBust: false }, 7000); 
+                        if (typeof restoreBgFallbackInline === 'function') { try { restoreBgFallbackInline(); } catch (e) {} }
                         if (bgCanvas) {
                             const bw = bgCanvas.width || width, bh = bgCanvas.height || height;
                             const bmp = await window.prebakeAtmosphereBitmap(bgCanvas, bw, bh, atmValue, width, height);
@@ -18634,7 +18790,22 @@
                 if (this._dbPromise) return this._dbPromise;
                 this._dbPromise = new Promise((resolve, reject) => {
                     if (!window.indexedDB) { this._dbPromise = null; return reject(new Error('No IDB')); }
-                    const req = indexedDB.open(this.dbName, 1);
+                    let settled = false;
+                    const tid = setTimeout(() => {
+                        if (settled) return;
+                        settled = true;
+                        this._dbPromise = null;
+                        reject(new Error('IDB open timeout'));
+                    }, 1800);
+                    let req;
+                    try {
+                        req = indexedDB.open(this.dbName, 1);
+                    } catch (openErr) {
+                        clearTimeout(tid);
+                        settled = true;
+                        this._dbPromise = null;
+                        return reject(openErr);
+                    }
                     req.onupgradeneeded = (ev) => {
                         const db = ev.target.result;
                         if (!db.objectStoreNames.contains(this.storeName)) {
@@ -18642,12 +18813,31 @@
                         }
                     };
                     req.onsuccess = (ev) => {
+                        if (settled) {
+                            try { ev.target.result.close(); } catch (e) {}
+                            return;
+                        }
+                        settled = true;
+                        clearTimeout(tid);
                         const db = ev.target.result;
                         db.onversionchange = () => { db.close(); this._dbPromise = null; };
                         db.onclose = () => { this._dbPromise = null; };
                         resolve(db);
                     };
-                    req.onerror = (ev) => { this._dbPromise = null; reject(ev.target.error); };
+                    req.onerror = (ev) => {
+                        if (settled) return;
+                        settled = true;
+                        clearTimeout(tid);
+                        this._dbPromise = null;
+                        reject(ev.target.error);
+                    };
+                    req.onblocked = () => {
+                        if (settled) return;
+                        settled = true;
+                        clearTimeout(tid);
+                        this._dbPromise = null;
+                        reject(new Error('IDB blocked'));
+                    };
                 });
                 return this._dbPromise;
             },
@@ -18656,10 +18846,16 @@
                 try {
                     const db = await this.openDB();
                     const rec = await new Promise((resolve) => {
-                        const tx = db.transaction(this.storeName, 'readonly');
-                        const g = tx.objectStore(this.storeName).get(url);
-                        g.onsuccess = () => resolve(g.result || null);
-                        g.onerror = () => resolve(null);
+                        let done = false;
+                        const finish = (v) => { if (!done) { done = true; clearTimeout(tid); resolve(v); } };
+                        const tid = setTimeout(() => finish(null), 1500);
+                        try {
+                            const tx = db.transaction(this.storeName, 'readonly');
+                            const g = tx.objectStore(this.storeName).get(url);
+                            g.onsuccess = () => finish(g.result || null);
+                            g.onerror = () => finish(null);
+                            tx.onabort = () => finish(null);
+                        } catch (e) { finish(null); }
                     });
                     if (rec && rec.blob instanceof Blob && rec.blob.size >= 64) {
                         // 7 günden eski kayıtları yenile
@@ -18675,10 +18871,16 @@
                 try {
                     const db = await this.openDB();
                     await new Promise((resolve) => {
-                        const tx = db.transaction(this.storeName, 'readwrite');
-                        tx.objectStore(this.storeName).put({ blob, size: blob.size, savedAt: Date.now() }, url);
-                        tx.oncomplete = () => resolve();
-                        tx.onerror = () => resolve();
+                        let done = false;
+                        const finish = () => { if (!done) { done = true; clearTimeout(tid); resolve(); } };
+                        const tid = setTimeout(finish, 2000);
+                        try {
+                            const tx = db.transaction(this.storeName, 'readwrite');
+                            tx.objectStore(this.storeName).put({ blob, size: blob.size, savedAt: Date.now() }, url);
+                            tx.oncomplete = finish;
+                            tx.onerror = finish;
+                            tx.onabort = finish;
+                        } catch (e) { finish(); }
                     });
                     if (!window.isBatchRenderActive && Math.random() < 0.06) this.trimIfNeeded().catch(() => {});
                 } catch (e) {}
@@ -18763,13 +18965,15 @@
 
         window.StudioProxyMesh = window.StudioProxyMesh || (function() {
             const CUSTOM_PROXY_STORAGE_KEY = 'etstur_team_custom_proxy_url';
-            const corsDirectDeny = new Map(); // host -> { fails, until }
+            const corsDirectDeny = new Map(); // scopeKey -> { fails, until }
             const corsDirectAllow = new Set();
             const health = new Map();
+            const inFlightBlobs = new Map();
             let activeNetCount = 0;
             const highNetWaiters = [];
             const lowNetWaiters = [];
-            const MAX_CONCURRENT_NET = 6;
+            const MAX_HIGH_NET = 8;
+            const MAX_LOW_NET = 5;
             const VERCEL_BFF_BASE = 'https://figotomasyon.vercel.app/api/proxy/image';
 
             const canUseSameOriginBff = (() => {
@@ -18815,21 +19019,29 @@
             }
 
             function acquireNetSlot(priority = 'normal') {
-                if (activeNetCount < MAX_CONCURRENT_NET) {
+                const isHigh = priority === 'high';
+                const cap = isHigh ? MAX_HIGH_NET : MAX_LOW_NET;
+                if (activeNetCount < cap) {
                     activeNetCount++;
                     return Promise.resolve();
                 }
                 return new Promise(res => {
                     const wake = () => { activeNetCount++; res(); };
-                    if (priority === 'high') highNetWaiters.push(wake);
+                    if (isHigh) highNetWaiters.push(wake);
                     else lowNetWaiters.push(wake);
                 });
             }
 
             function releaseNetSlot() {
                 activeNetCount = Math.max(0, activeNetCount - 1);
-                const next = highNetWaiters.shift() || lowNetWaiters.shift();
-                if (next) next();
+                if (highNetWaiters.length > 0 && activeNetCount < MAX_HIGH_NET) {
+                    const nextHigh = highNetWaiters.shift();
+                    if (nextHigh) { nextHigh(); return; }
+                }
+                if (lowNetWaiters.length > 0 && activeNetCount < MAX_LOW_NET) {
+                    const nextLow = lowNetWaiters.shift();
+                    if (nextLow) nextLow();
+                }
             }
 
             function getActiveNetCount() {
@@ -18838,6 +19050,55 @@
 
             function getHost(url) {
                 try { return new URL(url).hostname.toLowerCase(); } catch (e) { return ''; }
+            }
+
+            // CORS kuralı aynı domain'de path'e göre değişebilir (örn: images.etstur.com/imgproxy CORS YOK, images.etstur.com/files CORS VAR!)
+            function getDirectCorsScopeKey(url) {
+                try {
+                    const u = new URL(url);
+                    const host = u.hostname.toLowerCase();
+                    const firstSeg = (u.pathname || '').split('/').filter(Boolean)[0] || '';
+                    return firstSeg ? `${host}/${firstSeg.toLowerCase()}` : host;
+                } catch (e) {
+                    return getHost(url);
+                }
+            }
+
+            // ETSTUR /imgproxy/.../files/... linklerinden doğrudan CORS izinli ve tam çözünürlüklü orijinal URL'yi çıkarır!
+            function extractDirectOriginCandidates(cleanUrl) {
+                const out = [];
+                if (!cleanUrl || typeof cleanUrl !== 'string') return out;
+                const etsMatch = cleanUrl.match(/^https?:\/\/([^/]*etstur\.com)\/imgproxy\/+(?:.*?\/)?(files\/.+)$/i);
+                if (etsMatch && etsMatch[1] && etsMatch[2]) {
+                    const h = etsMatch[1].toLowerCase();
+                    const filesPath = etsMatch[2].replace(/^\/+/, '');
+                    const sameHost = `https://${h}/${filesPath}`;
+                    if (sameHost !== cleanUrl) out.push(sameHost);
+                    if (h !== 'images.etstur.com') {
+                        const imgHost = `https://images.etstur.com/${filesPath}`;
+                        if (imgHost !== cleanUrl && !out.includes(imgHost)) out.push(imgHost);
+                    }
+                }
+                const plainMatch = cleanUrl.match(/\/imgproxy\/+.*?\/plain\/(https?:\/\/.+)$/i);
+                if (plainMatch && plainMatch[1]) {
+                    let inner = plainMatch[1];
+                    try { if (/%3A%2F%2F/i.test(inner)) inner = decodeURIComponent(inner); } catch (e) {}
+                    inner = inner.replace(/@(webp|avif|jpg|jpeg|png)$/i, '');
+                    if (/^https?:\/\//i.test(inner) && inner !== cleanUrl && !out.includes(inner)) {
+                        out.push(inner);
+                    }
+                }
+                return out;
+            }
+
+            // wsrv.nl & images.weserv.nl protokol-sız (url=host/path) kanonik formatı WAF/TLS 403 engelini aşar!
+            function encodeWsrvTarget(url, stripProto = true) {
+                let target = String(url || '').trim();
+                if (stripProto) target = target.replace(/^https?:\/\//i, '');
+                if (!/[?&#+]/.test(target)) {
+                    return target.replace(/ /g, '%20').replace(/[^\x21-\x7E]/g, ch => encodeURIComponent(ch));
+                }
+                return encodeURIComponent(target);
             }
 
             function getTeamRelayUrl() {
@@ -18851,31 +19112,29 @@
                 return clean;
             }
 
-            function isDirectDenied(host) {
-                if (!host) return false;
-                const rec = corsDirectDeny.get(host);
+            function isDirectDenied(scopeKey) {
+                if (!scopeKey) return false;
+                const rec = corsDirectDeny.get(scopeKey);
                 if (!rec) return false;
                 if (rec.until && rec.until <= Date.now()) {
-                    corsDirectDeny.delete(host);
+                    corsDirectDeny.delete(scopeKey);
                     return false;
                 }
                 return rec.until > Date.now();
             }
 
-            function recordDirectCorsFail(host, isAbort = false) {
-                if (!host || isAbort || corsDirectAllow.has(host)) return;
-                const rec = corsDirectDeny.get(host) || { fails: 0, until: 0 };
+            function recordDirectCorsFail(scopeKey, isAbort = false) {
+                if (!scopeKey || isAbort || corsDirectAllow.has(scopeKey)) return;
+                const rec = corsDirectDeny.get(scopeKey) || { fails: 0, until: 0 };
                 rec.fails++;
-                // Tek bir zaman aşımı veya geçici ağ hatasında domain'i kalıcı yasaklama — en az 2 gerçek CORS hatasında 3 dk atla
-                if (rec.fails >= 2) {
-                    rec.until = Date.now() + 180000;
-                }
-                corsDirectDeny.set(host, rec);
+                // İlk gerçek CORS hatasında bu path kapsamını 5 dk atla ki 200 kartta boşuna beklenmesin
+                rec.until = Date.now() + 300000;
+                corsDirectDeny.set(scopeKey, rec);
             }
 
             function isCoolingDown(id) {
                 const st = getState(id);
-                return st.cooldownUntil > Date.now();
+                return st.permanentOff || st.cooldownUntil > Date.now();
             }
 
             function recordSuccess(id, latencyMs = 0) {
@@ -18893,30 +19152,40 @@
                 st.fail++;
                 st.lastStatus = status;
                 if (id === 'direct' || id === 'img-canvas') return;
-                // Statik sunucuda /api/proxy/image yoksa (404/405) bu oturumda tekrar deneme
+                // Statik sunucuda /api/proxy/image yoksa (404/405) bu oturumda bir daha deneme
                 if (id === 'bff-local' && (status === 404 || status === 405)) {
                     st.cooldownUntil = Date.now() + 3600000;
                     st.permanentOff = true;
                     return;
                 }
-                // Vercel BFF erişim engelli veya uç nokta yoksa (HTML 404/401/403/405) her görselde 10sn kaybetmemek için 10dk beklet
-                if (id === 'vercel-bff' && (status === 401 || status === 405 || detail === 'platform-404' || (status === 403 && st.streak >= 1))) {
-                    st.cooldownUntil = Date.now() + 600000;
+                // Vercel BFF kapalı veya statik sitede 404/401/405 dönüyorsa oturum boyunca devre dışı bırak (her görselde zaman kaybını önle!)
+                if (id === 'vercel-bff' && (status === 401 || status === 405 || detail === 'platform-404' || status === 404 || (status === 403 && st.streak >= 1))) {
+                    st.cooldownUntil = Date.now() + 3600000;
+                    st.permanentOff = true;
                     return;
                 }
-                // Kaynak görsel 404/410/415 döndüyse proxy bozuk değildir — proxy'yi soğutmaya alma!
+                // Kaynak görsel 404/410/415 döndüyse (wsrv/weserv üst sunucu hatası dahil) CDN bozuk değildir — soğutmaya alma!
+                if ((id === 'wsrv' || id === 'weserv') && (status === 404 || status === 410 || status === 415)) {
+                    return;
+                }
                 if (status === 404 || status === 410 || status === 415) {
                     return;
                 }
                 st.streak++;
+                // Yedek public CORS proxyler (allorigins, codetabs, corsproxy, corslol) ölü/engelli ise hemen 90sn soğut
+                const isBackupProxy = (id === 'allorigins' || id === 'codetabs' || id === 'corsproxy' || id === 'corslol');
+                if (isBackupProxy && (status === 0 || status === 429 || status === 403 || status >= 500)) {
+                    st.cooldownUntil = Date.now() + 90000;
+                    return;
+                }
                 if (status === 429) {
-                    st.cooldownUntil = Date.now() + 25000;
-                    window.StudioDiagnostics && window.StudioDiagnostics.record('warn', 'Proxy Kalkanı', `${id} HTTP 429 verdi, 25sn soğumaya alındı — diğer hatta geçildi`);
-                } else if (status === 403 && st.streak >= 2) {
                     st.cooldownUntil = Date.now() + 30000;
-                    window.StudioDiagnostics && window.StudioDiagnostics.record('warn', 'Proxy Kalkanı', `${id} art arda HTTP 403 verdi, 30sn soğumaya alındı`);
+                    window.StudioDiagnostics && window.StudioDiagnostics.record('warn', 'Proxy Kalkanı', `${id} HTTP 429 verdi, 30sn soğumaya alındı — diğer hatta geçildi`);
+                } else if (status === 403 && st.streak >= 2) {
+                    st.cooldownUntil = Date.now() + 45000;
+                    window.StudioDiagnostics && window.StudioDiagnostics.record('warn', 'Proxy Kalkanı', `${id} art arda HTTP 403 verdi, 45sn soğumaya alındı`);
                 } else if (st.streak >= 3) {
-                    st.cooldownUntil = Date.now() + Math.min(35000, 12000 * (st.streak - 1));
+                    st.cooldownUntil = Date.now() + Math.min(45000, 15000 * (st.streak - 1));
                 }
             }
 
@@ -18934,17 +19203,15 @@
                 corsDirectDeny.clear();
             }
 
-            function buildCandidateRoutes(cleanUrl, opts = {}) {
+            function buildCandidateTiers(cleanUrl, opts = {}) {
                 const encodedUrl = encodeURIComponent(cleanUrl);
                 const isHttps = /^https:\/\//i.test(cleanUrl);
                 const isMixedContentHttp = Boolean(/^http:\/\//i.test(cleanUrl) && window.location && window.location.protocol === 'https:');
                 const stripped = cleanUrl.replace(/^https?:\/\//i, '');
-                const host = getHost(cleanUrl);
                 const isSignedOrQueryHeavy = /[?&](X-Amz-|Signature=|Expires=|token=|Policy=|Key-Pair-Id=|sv=|sig=)/i.test(cleanUrl);
                 const isSvg = /\.svg(\?|$)/i.test(cleanUrl);
                 const isGif = /\.gif(\?|$)/i.test(cleanUrl);
                 const isPngLike = /\.(png|webp|gif|svg)(\?|$)/i.test(cleanUrl);
-                // Çıktılar zaten max 2048px'e optimize edildiği için proxy'lerden 10-20MB ham dosya yerine hızlı 2K HD iste (timeout & 413 önler!)
                 const effectiveMaxW = (opts.maxW && opts.maxW > 0)
                     ? opts.maxW
                     : ((!opts.allowRawOriginal && !isSvg && !isGif) ? 2048 : 0);
@@ -18954,38 +19221,88 @@
                 const wsrvOutputParam = opts.forceOutput ? `&output=${opts.forceOutput}` : '';
                 const wsrvAnimParam = isGif ? '&n=-1' : '';
                 const gdId = window.extractGoogleDriveFileId ? window.extractGoogleDriveFileId(cleanUrl) : null;
-                const tBoost = opts.forExport ? 2500 : 0;
+                const tBoost = opts.forExport ? 1500 : 0;
                 const hasDoubleImgproxySlash = /\/imgproxy\/\/+/i.test(cleanUrl);
                 const fixedSlashUrl = hasDoubleImgproxySlash ? cleanUrl.replace(/\/imgproxy\/\/+/i, '/imgproxy/') : null;
+                const directOriginCandidates = extractDirectOriginCandidates(cleanUrl);
 
-                const routes = [];
+                const tier1 = []; // Sıfır proxy / özel ekip proxy / doğrudan CORS origin (~80-250ms)
+                const tier2 = []; // Yüksek kapasiteli CORS görsel CDN'leri — paralel yarış (~200-600ms)
+                const tier3 = []; // Yedek proxyler — kısa zaman aşımıyla paralel yarış
+
+                const seenUrls = new Set();
+                const pushUnique = (arr, item) => {
+                    if (!item || !item.url || seenUrls.has(item.url)) return;
+                    seenUrls.add(item.url);
+                    arr.push(item);
+                };
+
+                // --- TIER 1: Özel Ekip Relay, Yerel BFF ve Doğrudan CORS Origin ---
                 const relay = getTeamRelayUrl();
                 if (relay && !opts.forceOutput && !isCoolingDown('team-relay')) {
                     const sep = relay.includes('?') ? '&' : '?';
-                    routes.push({ id: 'team-relay', url: `${relay}${sep}url=${encodedUrl}`, timeoutMs: 9000 + tBoost });
+                    pushUnique(tier1, { id: 'team-relay', url: `${relay}${sep}url=${encodedUrl}`, timeoutMs: 6500 + tBoost });
                 }
 
-                // 0) Aynı origin üzerinde Vercel/Next.js BFF Image Proxy varsa en hızlı ve 0 CORS hatası!
                 if (canUseSameOriginBff && !opts.forceOutput && !isCoolingDown('bff-local')) {
-                    routes.push({ id: 'bff-local', url: `/api/proxy/image?url=${encodedUrl}`, timeoutMs: 9500 + tBoost });
+                    pushUnique(tier1, { id: 'bff-local', url: `/api/proxy/image?url=${encodedUrl}`, timeoutMs: 6000 + tBoost });
                 }
 
-                // 1) Doğrudan CDN (CORS izinli sunucular için 0 proxy maliyeti)
-                if (!isDirectDenied(host) && !isMixedContentHttp && !opts.forceOutput) {
-                    routes.push({ id: 'direct', url: cleanUrl, timeoutMs: (corsDirectAllow.has(host) ? 7000 : 5000) + (opts.forExport ? 1500 : 0) });
+                // ETSTUR /imgproxy/.../files/... -> doğrudan CORS destekli tam çözünürlüklü /files/... URL'si!
+                if (!opts.forceOutput && directOriginCandidates.length > 0) {
+                    for (const origUrl of directOriginCandidates) {
+                        const scopeK = getDirectCorsScopeKey(origUrl);
+                        if (!isDirectDenied(scopeK)) {
+                            pushUnique(tier1, {
+                                id: 'direct',
+                                url: origUrl,
+                                scopeKey: scopeK,
+                                timeoutMs: (corsDirectAllow.has(scopeK) ? 6500 : 4800) + tBoost
+                            });
+                        }
+                    }
                 }
 
-                // 2) Proje Vercel Edge Image Proxy (file:// veya farklı domain'den açıldığında bile Access-Control-Allow-Origin: * verir!)
-                if (!isSameOriginVercelBff && !opts.forceOutput && !isCoolingDown('vercel-bff')) {
-                    routes.push({ id: 'vercel-bff', url: `${VERCEL_BFF_BASE}?url=${encodedUrl}`, timeoutMs: 9500 + tBoost });
+                // Orijinal URL doğrudan CORS denemesi
+                const cleanScope = getDirectCorsScopeKey(cleanUrl);
+                if (!isDirectDenied(cleanScope) && !isMixedContentHttp && !opts.forceOutput) {
+                    pushUnique(tier1, {
+                        id: 'direct',
+                        url: cleanUrl,
+                        scopeKey: cleanScope,
+                        timeoutMs: (corsDirectAllow.has(cleanScope) ? 6500 : 4200) + tBoost
+                    });
                 }
 
-                // 3) Yüksek kapasiteli Cloudflare Image CDN (wsrv.nl)
-                if (!isCoolingDown('wsrv')) {
-                    routes.push({ id: 'wsrv', url: `https://wsrv.nl/?url=${encodedUrl}${wsrvSizeParams}${wsrvOutputParam}${wsrvAnimParam}`, timeoutMs: 9000 + tBoost });
+                // --- TIER 2: wsrv.nl & images.weserv.nl (ÖNCE protokol-sız kanonik format!), Photon, Google Drive ---
+                const wsrvNoProto = encodeWsrvTarget(cleanUrl, true);
+                if (!isCoolingDown('wsrv') || opts.forceRescue) {
+                    // 2A) Protokol-sız kanonik format (images.etstur.com 403 WAF engelini %100 aşar ve Access-Control-Allow-Origin: * verir!)
+                    pushUnique(tier2, { id: 'wsrv', url: `https://wsrv.nl/?url=${wsrvNoProto}${wsrvSizeParams}${wsrvOutputParam}${wsrvAnimParam}`, timeoutMs: 6500 + tBoost });
+                }
+                if (!isCoolingDown('weserv') || opts.forceRescue) {
+                    pushUnique(tier2, { id: 'weserv', url: `https://images.weserv.nl/?url=${wsrvNoProto}${wsrvSizeParams}${wsrvOutputParam}${wsrvAnimParam}`, timeoutMs: 6500 + tBoost });
                 }
 
-                // 4) Bağımsız Automattic/WordPress Jetpack Photon CDN (wsrv ile farklı altyapı — Cloudflare yoğunluğundan etkilenmez!)
+                // 2B) Orijinal /files/... URL'si üzerinden wsrv (eğer /imgproxy resize başarısız olursa)
+                if (directOriginCandidates.length > 0) {
+                    const origNoProto = encodeWsrvTarget(directOriginCandidates[0], true);
+                    if (!isCoolingDown('wsrv') || opts.forceRescue) {
+                        pushUnique(tier2, { id: 'wsrv', url: `https://wsrv.nl/?url=${origNoProto}${wsrvSizeParams}${wsrvOutputParam}${wsrvAnimParam}`, timeoutMs: 6500 + tBoost });
+                    }
+                }
+
+                // 2C) HTTPS-kodlu wsrv (yalnızca HTTPS kabul eden sunucular için)
+                if (!isCoolingDown('wsrv') || opts.forceRescue) {
+                    pushUnique(tier2, { id: 'wsrv', url: `https://wsrv.nl/?url=${encodedUrl}${wsrvSizeParams}${wsrvOutputParam}${wsrvAnimParam}`, timeoutMs: 6500 + tBoost });
+                }
+
+                // 2D) Boyutlandırmasız ham wsrv geçişi (resize parametrelerine takılan özel dosyalar için)
+                if (useResize && (!isCoolingDown('wsrv') || opts.forceRescue)) {
+                    pushUnique(tier2, { id: 'wsrv', url: `https://wsrv.nl/?url=${wsrvNoProto}${wsrvOutputParam}${wsrvAnimParam}`, timeoutMs: 6500 + tBoost });
+                }
+
+                // 2E) Bağımsız WordPress Jetpack Photon CDN
                 const photonStripped = (fixedSlashUrl ? fixedSlashUrl.replace(/^https?:\/\//i, '') : stripped);
                 if (!isSignedOrQueryHeavy && !cleanUrl.includes('?') && !isSvg && !photonStripped.includes('//') && !opts.forceOutput && !isCoolingDown('photon')) {
                     let hash = 0;
@@ -18998,84 +19315,62 @@
                         photonParams.push(`quality=${effectiveQuality}`);
                     }
                     const photonQ = photonParams.length > 0 ? `?${photonParams.join('&')}` : '';
-                    routes.push({ id: 'photon', url: `https://i${shard}.wp.com/${photonStripped}${photonQ}`, timeoutMs: 9000 + tBoost });
+                    pushUnique(tier2, { id: 'photon', url: `https://i${shard}.wp.com/${photonStripped}${photonQ}`, timeoutMs: 6000 + tBoost });
                 }
 
-                // 5) Yedek Weserv CDN
-                if (!isCoolingDown('weserv')) {
-                    routes.push({ id: 'weserv', url: `https://images.weserv.nl/?url=${encodedUrl}${wsrvSizeParams}${wsrvOutputParam}${wsrvAnimParam}`, timeoutMs: 9000 + tBoost });
+                if (!isCoolingDown('weserv') || opts.forceRescue) {
+                    pushUnique(tier2, { id: 'weserv', url: `https://images.weserv.nl/?url=${encodedUrl}${wsrvSizeParams}${wsrvOutputParam}${wsrvAnimParam}`, timeoutMs: 6500 + tBoost });
                 }
 
-                // 6) Google Drive özel yedek rotaları
+                // Google Drive yedek rotaları
                 if (gdId) {
                     const gdThumb = `https://drive.google.com/thumbnail?id=${gdId}&sz=w2048`;
                     const gdView = `https://drive.google.com/uc?export=view&id=${gdId}`;
-                    if (!isCoolingDown('wsrv')) {
-                        routes.push({ id: 'wsrv', url: `https://wsrv.nl/?url=${encodeURIComponent(gdThumb)}${wsrvSizeParams}${wsrvOutputParam}`, timeoutMs: 9500 + tBoost });
-                        routes.push({ id: 'wsrv', url: `https://wsrv.nl/?url=${encodeURIComponent(gdView)}${wsrvSizeParams}${wsrvOutputParam}`, timeoutMs: 9500 + tBoost });
-                    }
-                    if (!isCoolingDown('weserv')) {
-                        routes.push({ id: 'weserv', url: `https://images.weserv.nl/?url=${encodeURIComponent(gdThumb)}${wsrvSizeParams}${wsrvOutputParam}`, timeoutMs: 9500 + tBoost });
-                    }
+                    pushUnique(tier2, { id: 'wsrv', url: `https://wsrv.nl/?url=${encodeURIComponent(gdThumb)}${wsrvSizeParams}${wsrvOutputParam}`, timeoutMs: 7500 + tBoost });
+                    pushUnique(tier2, { id: 'wsrv', url: `https://wsrv.nl/?url=${encodeURIComponent(gdView)}${wsrvSizeParams}${wsrvOutputParam}`, timeoutMs: 7500 + tBoost });
+                    pushUnique(tier2, { id: 'weserv', url: `https://images.weserv.nl/?url=${encodeURIComponent(gdThumb)}${wsrvSizeParams}${wsrvOutputParam}`, timeoutMs: 7500 + tBoost });
                 }
 
-                // 7) Etstur imgproxy çift slash (//) normalizasyon yedeği
+                // Çift slash (//) normalizasyon yedeği
                 if (fixedSlashUrl) {
-                    const encFixed = encodeURIComponent(fixedSlashUrl);
-                    if (!isCoolingDown('wsrv')) {
-                        routes.push({ id: 'wsrv', url: `https://wsrv.nl/?url=${encFixed}${wsrvSizeParams}${wsrvOutputParam}`, timeoutMs: 9000 + tBoost });
-                    }
-                    if (!isSameOriginVercelBff && !opts.forceOutput && !isCoolingDown('vercel-bff')) {
-                        routes.push({ id: 'vercel-bff', url: `${VERCEL_BFF_BASE}?url=${encFixed}`, timeoutMs: 9500 + tBoost });
-                    }
-                    if (!isCoolingDown('weserv')) {
-                        routes.push({ id: 'weserv', url: `https://images.weserv.nl/?url=${encFixed}${wsrvSizeParams}${wsrvOutputParam}`, timeoutMs: 9000 + tBoost });
-                    }
+                    const fixedNoProto = encodeWsrvTarget(fixedSlashUrl, true);
+                    pushUnique(tier2, { id: 'wsrv', url: `https://wsrv.nl/?url=${fixedNoProto}${wsrvSizeParams}${wsrvOutputParam}`, timeoutMs: 6500 + tBoost });
+                    pushUnique(tier2, { id: 'weserv', url: `https://images.weserv.nl/?url=${fixedNoProto}${wsrvSizeParams}${wsrvOutputParam}`, timeoutMs: 6500 + tBoost });
                 }
 
-                // 8) Sıralı, jitter'lı & devre kesicili yedek CORS proxy havuzu
+                // --- TIER 3: Vercel BFF (yalnızca aktifse) ve Yedek CORS Proxyler (kısa timeout, paralel yarış) ---
+                if (!isSameOriginVercelBff && !opts.forceOutput && !isCoolingDown('vercel-bff')) {
+                    pushUnique(tier3, { id: 'vercel-bff', url: `${VERCEL_BFF_BASE}?url=${encodedUrl}`, timeoutMs: 5000 });
+                }
+
                 if (!opts.forceOutput) {
                     const backups = [
-                        { id: 'allorigins', url: `https://api.allorigins.win/raw?url=${encodedUrl}`, timeoutMs: 10000 + tBoost },
-                        { id: 'codetabs', url: `https://api.codetabs.com/v1/proxy?quest=${encodedUrl}`, timeoutMs: 10000 + tBoost },
-                        { id: 'corsproxy', url: `https://corsproxy.io/?url=${encodedUrl}`, timeoutMs: 9000 + tBoost },
-                        { id: 'corslol', url: `https://api.cors.lol/?url=${encodedUrl}`, timeoutMs: 9500 + tBoost }
+                        { id: 'corsproxy', url: `https://corsproxy.io/?url=${encodedUrl}`, timeoutMs: 5500 },
+                        { id: 'allorigins', url: `https://api.allorigins.win/raw?url=${encodedUrl}`, timeoutMs: 5500 },
+                        { id: 'codetabs', url: `https://api.codetabs.com/v1/proxy?quest=${encodedUrl}`, timeoutMs: 5500 },
+                        { id: 'corslol', url: `https://api.cors.lol/?url=${encodedUrl}`, timeoutMs: 5500 }
                     ];
                     backups.sort((a, b) => (getState(a.id).fail - getState(b.id).fail) || (Math.random() - 0.5));
                     backups.forEach(b => {
-                        if (!isCoolingDown(b.id)) routes.push(b);
+                        if (!isCoolingDown(b.id)) pushUnique(tier3, b);
                     });
                 }
 
-                // 9) Acil kurtarma veya tüm proxy'ler soğumadaysa en sağlam hatları zorla aç!
-                if (routes.length === 0 || opts.forceRescue) {
+                // Acil kurtarma: hiçbir rota kalmadıysa garantili JPEG/PNG dönüşümlü wsrv/weserv aç
+                if (tier1.length === 0 && tier2.length === 0) {
                     const rescueOut = opts.forceOutput || (isPngLike ? 'png' : 'jpg');
                     const rescueParams = isSvg ? '' : `&w=1600&q=88&we&output=${rescueOut}`;
-                    const hasId = (id) => routes.some(r => r.id === id);
-                    if (!hasId('wsrv')) {
-                        routes.push({ id: 'wsrv', url: `https://wsrv.nl/?url=${encodedUrl}${rescueParams}`, timeoutMs: 12000 });
-                    }
-                    if (!hasId('weserv')) {
-                        routes.push({ id: 'weserv', url: `https://images.weserv.nl/?url=${encodedUrl}${rescueParams}`, timeoutMs: 12000 });
-                    }
-                    if (!hasId('photon') && !isSignedOrQueryHeavy && !cleanUrl.includes('?') && !isSvg && !photonStripped.includes('//')) {
-                        routes.push({ id: 'photon', url: `https://i0.wp.com/${photonStripped}${isHttps ? '?ssl=1&w=1600&quality=88' : '?w=1600&quality=88'}`, timeoutMs: 12000 });
-                    }
-                    if (!hasId('vercel-bff') && !isSameOriginVercelBff && !opts.forceOutput) {
-                        routes.push({ id: 'vercel-bff', url: `${VERCEL_BFF_BASE}?url=${encodedUrl}`, timeoutMs: 12000 });
-                    }
-                    if (!hasId('allorigins') && !opts.forceOutput) {
-                        routes.push({ id: 'allorigins', url: `https://api.allorigins.win/raw?url=${encodedUrl}`, timeoutMs: 12000 });
-                    }
+                    pushUnique(tier2, { id: 'wsrv', url: `https://wsrv.nl/?url=${wsrvNoProto}${rescueParams}`, timeoutMs: 8500 });
+                    pushUnique(tier2, { id: 'weserv', url: `https://images.weserv.nl/?url=${wsrvNoProto}${rescueParams}`, timeoutMs: 8500 });
                 }
-                return routes;
+
+                return { tier1, tier2, tier3 };
             }
 
             async function sniffValidImageBlob(blob) {
                 if (!blob || blob.size < 40) throw new Error('Empty blob');
                 const t = (blob.type || '').toLowerCase();
                 if (t.startsWith('text/html') || t.includes('application/json') || t.includes('text/plain')) {
-                    // Bazı proxyler SVG'yi text/plain olarak döndürebilir -> SVG kontrolü yap
                     const probeText = (await blob.slice(0, 256).text()).replace(/^\uFEFF/, '').trim().toLowerCase();
                     if (probeText.includes('<svg')) {
                         return new Blob([blob], { type: 'image/svg+xml' });
@@ -19083,7 +19378,6 @@
                     throw new Error('HTML/JSON response');
                 }
                 if (t.startsWith('image/')) return blob;
-                // S3 / CDN application/octet-stream veya boş MIME -> kapsamlı magic byte kontrolü (PNG/JPG/WebP/GIF/AVIF/HEIC/BMP/ICO/SVG)
                 const headBuf = new Uint8Array(await blob.slice(0, 256).arrayBuffer());
                 let sniffedMime = '';
                 if (headBuf[0] === 0x89 && headBuf[1] === 0x50 && headBuf[2] === 0x4E && headBuf[3] === 0x47) sniffedMime = 'image/png';
@@ -19105,14 +19399,137 @@
                 return new Blob([blob], { type: sniffedMime });
             }
 
+            async function fetchSingleRoute(route, externalCtrl = null) {
+                const t0 = performance.now();
+                const ctrl = new AbortController();
+                const onExtAbort = () => ctrl.abort();
+                if (externalCtrl && externalCtrl.signal) {
+                    if (externalCtrl.signal.aborted) throw new Error('Aborted');
+                    externalCtrl.signal.addEventListener('abort', onExtAbort, { once: true });
+                }
+                const tid = setTimeout(() => ctrl.abort(), route.timeoutMs || 6500);
+                try {
+                    let resp;
+                    try {
+                        resp = await fetch(route.url, {
+                            signal: ctrl.signal,
+                            mode: 'cors',
+                            credentials: 'omit',
+                            cache: 'default',
+                            referrerPolicy: 'no-referrer'
+                        });
+                    } catch (firstFetchErr) {
+                        // Önceki no-CORS <img>/CSS önbelleği direct CORS fetch'i zehirlediyse cache:'reload' ile önbelleği aşarak 1 kez daha dene!
+                        if (route.id === 'direct' && firstFetchErr && firstFetchErr.name !== 'AbortError' && !ctrl.signal.aborted) {
+                            resp = await fetch(route.url, {
+                                signal: ctrl.signal,
+                                mode: 'cors',
+                                credentials: 'omit',
+                                cache: 'reload',
+                                referrerPolicy: 'no-referrer'
+                            });
+                        } else {
+                            throw firstFetchErr;
+                        }
+                    }
+                    clearTimeout(tid);
+                    if (!resp.ok) {
+                        const respCt = (resp.headers && resp.headers.get('content-type') || '').toLowerCase();
+                        const detail = (route.id === 'vercel-bff' && resp.status === 404 && !respCt.includes('application/json')) ? 'platform-404' : '';
+                        recordFailure(route.id, resp.status, detail);
+                        throw new Error(`${route.id} HTTP ${resp.status}`);
+                    }
+                    const rawBlob = await resp.blob();
+                    const validBlob = await sniffValidImageBlob(rawBlob);
+                    recordSuccess(route.id, performance.now() - t0);
+                    if (route.id === 'direct' && route.scopeKey) {
+                        corsDirectAllow.add(route.scopeKey);
+                        corsDirectDeny.delete(route.scopeKey);
+                    }
+                    return validBlob;
+                } catch (err) {
+                    clearTimeout(tid);
+                    const wasExternallyAborted = Boolean(externalCtrl && externalCtrl.signal && externalCtrl.signal.aborted);
+                    if (!wasExternallyAborted) {
+                        const isAbort = Boolean(err && err.name === 'AbortError');
+                        if (route.id === 'direct') {
+                            recordDirectCorsFail(route.scopeKey || getDirectCorsScopeKey(route.url), isAbort);
+                        } else {
+                            const msg = String(err && err.message || '');
+                            if (!msg.includes('HTML/JSON') && !msg.includes('Not a valid image') && !msg.includes('HTTP ')) {
+                                recordFailure(route.id, 0);
+                            }
+                        }
+                    }
+                    throw err;
+                } finally {
+                    if (externalCtrl && externalCtrl.signal) {
+                        try { externalCtrl.signal.removeEventListener('abort', onExtAbort); } catch (e) {}
+                    }
+                }
+            }
+
+            // İkili paralel/staggered yarış: ilk rota yavaşsa veya hemen düşerse ikinci rota milisaniyeler içinde devreye girer!
+            async function raceRoutesHedged(routes, opts = {}) {
+                const staggerMs = Number(opts.staggerMs) || 650;
+                const checkCancel = Boolean(opts.forExport);
+                let lastErr = null;
+                for (let i = 0; i < routes.length; i += 2) {
+                    if (checkCancel && window.isRenderCancelled) throw new Error('Render kullanıcı tarafından iptal edildi.');
+                    const rA = routes[i];
+                    const rB = routes[i + 1] || null;
+                    if (!rB) {
+                        try { return await fetchSingleRoute(rA); } catch (e) { lastErr = e; continue; }
+                    }
+                    const winner = await new Promise((resolve) => {
+                        const ctrlA = new AbortController();
+                        const ctrlB = new AbortController();
+                        let finished = false;
+                        let bStarted = false;
+                        let fails = 0;
+                        let staggerTid = null;
+
+                        const doneOk = (blob, loserCtrl) => {
+                            if (finished) return;
+                            finished = true;
+                            if (staggerTid) clearTimeout(staggerTid);
+                            try { loserCtrl.abort(); } catch (e) {}
+                            resolve({ ok: true, blob });
+                        };
+                        const doneFail = (err) => {
+                            lastErr = err;
+                            fails++;
+                            if (!bStarted) {
+                                if (staggerTid) clearTimeout(staggerTid);
+                                startB();
+                            }
+                            if (fails >= 2 && !finished) {
+                                finished = true;
+                                resolve({ ok: false, err: lastErr });
+                            }
+                        };
+                        const startB = () => {
+                            if (finished || bStarted) return;
+                            bStarted = true;
+                            fetchSingleRoute(rB, ctrlB).then(b => doneOk(b, ctrlA)).catch(doneFail);
+                        };
+
+                        fetchSingleRoute(rA, ctrlA).then(b => doneOk(b, ctrlB)).catch(doneFail);
+                        staggerTid = setTimeout(startB, staggerMs);
+                    });
+                    if (winner && winner.ok && winner.blob) return winner.blob;
+                }
+                if (lastErr) throw lastErr;
+                return null;
+            }
+
             async function tryImgCanvasFallback(cleanUrl, opts = {}) {
                 const encodedUrl = encodeURIComponent(cleanUrl);
-                const isHttps = /^https:\/\//i.test(cleanUrl);
-                const isSignedOrQueryHeavy = /[?&](X-Amz-|Signature=|Expires=|token=|Policy=|Key-Pair-Id=|sv=|sig=)/i.test(cleanUrl);
+                const wsrvNoProto = encodeWsrvTarget(cleanUrl, true);
                 const isPngLike = /\.(png|webp|gif|svg)(\?|$)/i.test(cleanUrl);
                 const wParam = opts.maxW ? `&w=${opts.maxW}&q=${opts.quality || 90}&we` : '&w=2048&q=92&we';
                 const outParam = `&output=${isPngLike ? 'png' : 'jpg'}`;
-                const stripped = cleanUrl.replace(/^https?:\/\//i, '').replace(/\/imgproxy\/\/+/i, '/imgproxy/');
+                const originCandidates = extractDirectOriginCandidates(cleanUrl);
                 const candidates = [];
                 const relay = getTeamRelayUrl();
                 if (relay) {
@@ -19120,64 +19537,63 @@
                     candidates.push(`${relay}${sep}url=${encodedUrl}`);
                 }
                 if (canUseSameOriginBff && !isCoolingDown('bff-local')) candidates.push(`/api/proxy/image?url=${encodedUrl}`);
-                if (!isSignedOrQueryHeavy) {
-                    const bustSep = cleanUrl.includes('?') ? '&' : '?';
-                    candidates.push(`${cleanUrl}${bustSep}_figo_cors=1`);
-                }
-                candidates.push(cleanUrl);
-                if (!isSameOriginVercelBff && !isCoolingDown('vercel-bff')) candidates.push(`${VERCEL_BFF_BASE}?url=${encodedUrl}`);
+                originCandidates.forEach(u => candidates.push(u));
+                candidates.push(`https://wsrv.nl/?url=${wsrvNoProto}${wParam}${outParam}`);
+                candidates.push(`https://images.weserv.nl/?url=${wsrvNoProto}${wParam}${outParam}`);
+                candidates.push(`https://wsrv.nl/?url=${wsrvNoProto}`);
                 candidates.push(`https://wsrv.nl/?url=${encodedUrl}${wParam}${outParam}`);
-                if (!isSignedOrQueryHeavy && !cleanUrl.includes('?') && !stripped.includes('//')) {
-                    candidates.push(`https://i0.wp.com/${stripped}${isHttps ? '?ssl=1&w=2048&quality=90' : '?w=2048&quality=90'}`);
-                }
-                candidates.push(`https://images.weserv.nl/?url=${encodedUrl}${wParam}${outParam}`);
+                candidates.push(cleanUrl);
 
-                for (const srcUrl of candidates) {
+                const loadOneImgBlob = (srcUrl) => new Promise((resolve, reject) => {
+                    let settled = false;
+                    const img = new Image();
+                    img.crossOrigin = 'anonymous';
+                    img.referrerPolicy = 'no-referrer';
+                    img.decoding = 'async';
+                    const tid = setTimeout(() => {
+                        if (settled) return;
+                        settled = true;
+                        reject(new Error('Img canvas timeout'));
+                    }, 4800);
+                    img.onload = () => {
+                        if (settled) return;
+                        settled = true;
+                        clearTimeout(tid);
+                        try {
+                            const nw = img.naturalWidth || img.width;
+                            const nh = img.naturalHeight || img.height;
+                            if (!nw || !nh) return reject(new Error('Zero dim'));
+                            const maxEdge = opts.maxW ? Math.min(2048, opts.maxW) : 2048;
+                            const ratio = Math.min(1, maxEdge / Math.max(nw, nh));
+                            const tw = Math.max(1, Math.round(nw * ratio));
+                            const th = Math.max(1, Math.round(nh * ratio));
+                            const c = document.createElement('canvas');
+                            c.width = tw; c.height = th;
+                            const cx = c.getContext('2d');
+                            cx.drawImage(img, 0, 0, tw, th);
+                            c.toBlob((outB) => {
+                                window.releaseCanvasMemory && window.releaseCanvasMemory(c);
+                                if (outB && outB.size >= 40) resolve(outB);
+                                else reject(new Error('Canvas toBlob failed'));
+                            }, isPngLike ? 'image/png' : 'image/jpeg', 0.92);
+                        } catch (secErr) {
+                            reject(secErr);
+                        }
+                    };
+                    img.onerror = () => {
+                        if (settled) return;
+                        settled = true;
+                        clearTimeout(tid);
+                        reject(new Error('Img load error'));
+                    };
+                    img.src = srcUrl;
+                });
+
+                for (let i = 0; i < candidates.length; i += 2) {
+                    if (opts.forExport && window.isRenderCancelled) return null;
+                    const pair = candidates.slice(i, i + 2);
                     try {
-                        const blob = await new Promise((resolve, reject) => {
-                            let settled = false;
-                            const img = new Image();
-                            img.crossOrigin = 'anonymous';
-                            img.referrerPolicy = 'no-referrer';
-                            img.decoding = 'async';
-                            const tid = setTimeout(() => {
-                                if (settled) return;
-                                settled = true;
-                                reject(new Error('Img canvas timeout'));
-                            }, opts.forExport ? 9000 : 6500);
-                            img.onload = () => {
-                                if (settled) return;
-                                settled = true;
-                                clearTimeout(tid);
-                                try {
-                                    const nw = img.naturalWidth || img.width;
-                                    const nh = img.naturalHeight || img.height;
-                                    if (!nw || !nh) return reject(new Error('Zero dim'));
-                                    const maxEdge = opts.maxW ? Math.min(2048, opts.maxW) : 2048;
-                                    const ratio = Math.min(1, maxEdge / Math.max(nw, nh));
-                                    const tw = Math.max(1, Math.round(nw * ratio));
-                                    const th = Math.max(1, Math.round(nh * ratio));
-                                    const c = document.createElement('canvas');
-                                    c.width = tw; c.height = th;
-                                    const cx = c.getContext('2d');
-                                    cx.drawImage(img, 0, 0, tw, th);
-                                    c.toBlob((outB) => {
-                                        window.releaseCanvasMemory && window.releaseCanvasMemory(c);
-                                        if (outB && outB.size >= 40) resolve(outB);
-                                        else reject(new Error('Canvas toBlob failed'));
-                                    }, isPngLike ? 'image/png' : 'image/jpeg', 0.92);
-                                } catch (secErr) {
-                                    reject(secErr);
-                                }
-                            };
-                            img.onerror = () => {
-                                if (settled) return;
-                                settled = true;
-                                clearTimeout(tid);
-                                reject(new Error('Img load error'));
-                            };
-                            img.src = srcUrl;
-                        });
+                        const blob = await Promise.any(pair.map(u => loadOneImgBlob(u)));
                         if (blob && blob.size >= 40) {
                             recordSuccess('img-canvas', 0);
                             return blob;
@@ -19215,138 +19631,138 @@
                 if (window.isNonImageWebPageUrl && window.isNonImageWebPageUrl(cleanUrl)) {
                     throw new Error('Web sayfası linki görsel değildir: ' + cleanUrl);
                 }
+                if (opts.forExport && window.isRenderCancelled) {
+                    throw new Error('Render kullanıcı tarafından iptal edildi.');
+                }
 
-                // 1) Önce Kalıcı IndexedDB Görsel Kasasına bak (0 Ağ, 0 Proxy, ~2ms!)
-                if (!opts.skipVault && window.StudioImageVault) {
+                // 0) Önce anlık RAM Önizleme Havuzuna bak (0.01ms, 0 ağ, IndexedDB kilidi olsa bile çalışır!)
+                if (!opts.skipVault && !opts.forceOutput && window.StageThumbPool && window.StageThumbPool.blobMap && window.StageThumbPool.blobMap.has(cleanUrl)) {
+                    const memBlob = window.StageThumbPool.blobMap.get(cleanUrl);
+                    if (memBlob && memBlob.size >= 40) {
+                        if (window.StudioDiagnostics) window.StudioDiagnostics.stats.cacheHits++;
+                        return memBlob;
+                    }
+                }
+
+                const rememberBlobInRam = (b) => {
+                    if (!b || !window.StageThumbPool || !window.StageThumbPool.blobMap) return;
+                    const bm = window.StageThumbPool.blobMap;
+                    bm.delete(cleanUrl);
+                    bm.set(cleanUrl, b);
+                    if (bm.size > 260) {
+                        const oldestKey = bm.keys().next().value;
+                        if (oldestKey && oldestKey !== cleanUrl) bm.delete(oldestKey);
+                    }
+                };
+
+                // 1) Kalıcı IndexedDB Görsel Kasasına bak (~2ms, zaman aşımı korumalı!)
+                if (!opts.skipVault && !opts.forceOutput && window.StudioImageVault) {
                     const vaulted = await window.StudioImageVault.getBlob(cleanUrl);
-                    if (vaulted) return vaulted;
+                    if (vaulted) {
+                        rememberBlobInRam(vaulted);
+                        return vaulted;
+                    }
                     if (!opts.skipPreviewVault) {
                         const prevVaulted = await window.StudioImageVault.getBlob('preview::' + cleanUrl);
-                        if (prevVaulted && prevVaulted.size >= 2000) return prevVaulted;
+                        if (prevVaulted && prevVaulted.size >= 2000) {
+                            rememberBlobInRam(prevVaulted);
+                            return prevVaulted;
+                        }
                     }
                 }
 
-                const priority = opts.priority || (opts.forExport ? 'high' : 'normal');
-                await acquireNetSlot(priority);
-                let shouldRetryRaw = false;
-                let shouldRetryRescue = false;
-                try {
-                    if (window.StudioDiagnostics) window.StudioDiagnostics.stats.networkFetches++;
-                    const host = getHost(cleanUrl);
-                    const routes = buildCandidateRoutes(cleanUrl, opts);
-                    let lastErr = null;
+                // 2) Eşzamanlı aynı URL ağ isteklerini tekilleştir (önizleme + 3 ölçü + prefetch çakışmasın!)
+                const dedupeKey = `${cleanUrl}|${opts.forceOutput || ''}`;
+                if (!opts.skipDedupe && inFlightBlobs.has(dedupeKey)) {
+                    try {
+                        const sharedBlob = await inFlightBlobs.get(dedupeKey);
+                        if (sharedBlob && sharedBlob.size >= 40) return sharedBlob;
+                    } catch (e) {
+                        if (!opts.forExport) throw e;
+                    }
+                }
 
-                    for (let i = 0; i < routes.length; i++) {
-                        const route = routes[i];
-                        if (i > 2) {
-                            // Yedek proxylere geçerken ofis IP çakışmasını önleyen kısa rastgele jitter
-                            await new Promise(r => setTimeout(r, 35 + Math.floor(Math.random() * 85)));
+                const runFetch = (async () => {
+                    const priority = opts.priority || (opts.forExport ? 'high' : 'normal');
+                    await acquireNetSlot(priority);
+                    try {
+                        if (opts.forExport && window.isRenderCancelled) {
+                            throw new Error('Render kullanıcı tarafından iptal edildi.');
                         }
-                        const t0 = performance.now();
-                        const ctrl = new AbortController();
-                        const tid = setTimeout(() => ctrl.abort(), route.timeoutMs || 9500);
-                        try {
-                            let resp;
+                        if (window.StudioDiagnostics) window.StudioDiagnostics.stats.networkFetches++;
+                        const { tier1, tier2, tier3 } = buildCandidateTiers(cleanUrl, opts);
+                        let lastErr = null;
+                        let validBlob = null;
+
+                        // Tier 1: Özel Relay, Yerel BFF ve Doğrudan CORS Origin (ETSTUR /files/... ~120ms!)
+                        for (let i = 0; i < tier1.length && !validBlob; i++) {
+                            if (opts.forExport && window.isRenderCancelled) throw new Error('Render kullanıcı tarafından iptal edildi.');
                             try {
-                                resp = await fetch(route.url, {
-                                    signal: ctrl.signal,
-                                    mode: 'cors',
-                                    credentials: 'omit',
-                                    cache: 'default',
-                                    referrerPolicy: 'no-referrer'
-                                });
-                            } catch (firstFetchErr) {
-                                // Chrome/Safari'de önceki no-CORS <img> / CSS önbelleği direct CORS fetch'i zehirlediyse cache: 'reload' ile önbelleği aşarak dene!
-                                if (route.id === 'direct' && firstFetchErr && firstFetchErr.name !== 'AbortError') {
-                                    resp = await fetch(route.url, {
-                                        signal: ctrl.signal,
-                                        mode: 'cors',
-                                        credentials: 'omit',
-                                        cache: 'reload',
-                                        referrerPolicy: 'no-referrer'
-                                    });
-                                } else {
-                                    throw firstFetchErr;
-                                }
-                            }
-                            clearTimeout(tid);
-                            if (!resp.ok) {
-                                const respCt = (resp.headers && resp.headers.get('content-type') || '').toLowerCase();
-                                const detail = (route.id === 'vercel-bff' && resp.status === 404 && !respCt.includes('application/json')) ? 'platform-404' : '';
-                                recordFailure(route.id, resp.status, detail);
-                                lastErr = new Error(`${route.id} HTTP ${resp.status}`);
-                                continue;
-                            }
-                            const rawBlob = await resp.blob();
-                            const validBlob = await sniffValidImageBlob(rawBlob);
-                            recordSuccess(route.id, performance.now() - t0);
-                            if (route.id === 'direct' && host) {
-                                corsDirectAllow.add(host);
-                                corsDirectDeny.delete(host);
-                            }
-                            // HD veya tam görseli Kalıcı Kasaya ana anahtarla kaydet (sahne -> render 0 tekrar indirme!)
-                            if ((!opts.maxW || opts.maxW >= 1600 || opts._isHdFallback || opts.saveToMainVault) && window.StudioImageVault) {
-                                window.StudioImageVault.putBlob(cleanUrl, validBlob).catch(() => {});
-                            }
-                            return validBlob;
-                        } catch (err) {
-                            clearTimeout(tid);
-                            lastErr = err;
-                            const isAbort = Boolean(err && err.name === 'AbortError');
-                            if (route.id === 'direct') {
-                                recordDirectCorsFail(host, isAbort);
-                            } else {
-                                const msg = String(err && err.message || '');
-                                // HTML/JSON veya boş içerik kaynak URL hatası olabilir — proxy'yi hemen yakma
-                                if (!msg.includes('HTML/JSON') && !msg.includes('Not a valid image')) {
-                                    recordFailure(route.id, 0);
-                                }
+                                validBlob = await fetchSingleRoute(tier1[i]);
+                            } catch (err) {
+                                lastErr = err;
                             }
                         }
-                    }
 
-                    // Son çare 1: Yeniden boyutlandırmalı istek başarısızsa ham orijinal URL ile 1 kez dene
-                    if (!opts.allowRawOriginal && !opts._isFullRetry && !opts._isRescuePass) {
-                        shouldRetryRaw = true;
-                    } else if (opts.forExport && !opts._isRescuePass) {
-                        // Son çare 2 (EXPORT KURTARMA): Geçici proxy soğumalarını sıfırlayıp güvenli 1600px JPEG/PNG dönüşümüyle tüm güçlü hatları aç!
-                        shouldRetryRescue = true;
-                    } else {
-                        // Son çare 3: Tarayıcı <img> (crossOrigin="anonymous") + Canvas dönüşümü
-                        const canvasBlob = await tryImgCanvasFallback(cleanUrl, opts);
-                        if (canvasBlob) {
-                            if (window.StudioImageVault) {
-                                window.StudioImageVault.putBlob(cleanUrl, canvasBlob).catch(() => {});
+                        // Tier 2: Yüksek kapasiteli CORS CDN'leri (wsrv protokol-sız + weserv protokol-sız ikili yarış!)
+                        if (!validBlob && tier2.length > 0) {
+                            try {
+                                validBlob = await raceRoutesHedged(tier2, { staggerMs: 650, forExport: opts.forExport });
+                            } catch (err) {
+                                lastErr = err;
                             }
-                            return canvasBlob;
                         }
-                        // Son çare 4: Önizlemede zaten başarıyla indirilip ekranda gösterilen StageThumbPool / Preview Vault blob'unu kullan!
-                        if (window.StageThumbPool && typeof window.StageThumbPool.getExistingPreviewBlob === 'function') {
+
+                        // Tier 3: Yedek CORS proxyler (kısa 5.5sn zaman aşımı, ikili yarış)
+                        if (!validBlob && tier3.length > 0) {
+                            try {
+                                validBlob = await raceRoutesHedged(tier3, { staggerMs: 450, forExport: opts.forExport });
+                            } catch (err) {
+                                lastErr = err;
+                            }
+                        }
+
+                        // Tier 4: Tarayıcı <img> (crossOrigin="anonymous") + Canvas dönüşümü
+                        if (!validBlob) {
+                            const canvasBlob = await tryImgCanvasFallback(cleanUrl, opts);
+                            if (canvasBlob && canvasBlob.size >= 40) validBlob = canvasBlob;
+                        }
+
+                        // Tier 5: Önizlemede başarıyla yüklenmiş herhangi bir yerel blob varsa kurtar
+                        if (!validBlob && window.StageThumbPool && typeof window.StageThumbPool.getExistingPreviewBlob === 'function') {
                             const prevBlob = await window.StageThumbPool.getExistingPreviewBlob(cleanUrl);
-                            if (prevBlob && prevBlob.size >= 40) return prevBlob;
+                            if (prevBlob && prevBlob.size >= 40) validBlob = prevBlob;
                         }
-                        throw (lastErr || new Error('Görsel hiçbir kaynaktan indirilemedi: ' + cleanUrl));
-                    }
-                } finally {
-                    releaseNetSlot();
-                }
 
-                if (shouldRetryRaw) {
-                    return await fetchImageBlob(cleanUrl, { ...opts, maxW: 0, allowRawOriginal: true, _isFullRetry: true, skipVault: true });
-                }
-                if (shouldRetryRescue) {
-                    await new Promise(r => setTimeout(r, 420));
-                    resetTransientCooldowns();
-                    const isPngLike = /\.(png|webp|gif|svg)(\?|$)/i.test(cleanUrl);
-                    return await fetchImageBlob(cleanUrl, {
-                        ...opts,
-                        maxW: 1600,
-                        quality: 88,
-                        forceOutput: isPngLike ? 'png' : 'jpg',
-                        forceRescue: true,
-                        _isRescuePass: true,
-                        skipVault: true
-                    });
+                        if (!validBlob) {
+                            throw (lastErr || new Error('Görsel hiçbir kaynaktan indirilemedi: ' + cleanUrl));
+                        }
+
+                        if (window.StageThumbPool && window.StageThumbPool.blobMap) {
+                            const bm = window.StageThumbPool.blobMap;
+                            bm.delete(cleanUrl);
+                            bm.set(cleanUrl, validBlob);
+                            if (bm.size > 260) {
+                                const oldestKey = bm.keys().next().value;
+                                if (oldestKey && oldestKey !== cleanUrl) bm.delete(oldestKey);
+                            }
+                        }
+                        if ((!opts.maxW || opts.maxW >= 1600 || opts._isHdFallback || opts.saveToMainVault) && window.StudioImageVault) {
+                            window.StudioImageVault.putBlob(cleanUrl, validBlob).catch(() => {});
+                        }
+                        return validBlob;
+                    } finally {
+                        releaseNetSlot();
+                    }
+                })();
+
+                inFlightBlobs.set(dedupeKey, runFetch);
+                try {
+                    return await runFetch;
+                } finally {
+                    if (inFlightBlobs.get(dedupeKey) === runFetch) {
+                        inFlightBlobs.delete(dedupeKey);
+                    }
                 }
             }
 
@@ -19354,11 +19770,11 @@
                 const relay = getTeamRelayUrl();
                 return PROVIDERS_META.map(p => {
                     const st = getState(p.id);
-                    const coolingMs = Math.max(0, st.cooldownUntil - Date.now());
+                    const coolingMs = st.permanentOff ? 0 : Math.max(0, st.cooldownUntil - Date.now());
                     let configured = true;
                     if (p.id === 'team-relay') configured = Boolean(relay);
-                    else if (p.id === 'bff-local') configured = canUseSameOriginBff;
-                    else if (p.id === 'vercel-bff') configured = !isSameOriginVercelBff;
+                    else if (p.id === 'bff-local') configured = canUseSameOriginBff && !st.permanentOff;
+                    else if (p.id === 'vercel-bff') configured = !isSameOriginVercelBff && !st.permanentOff;
                     return {
                         ...p,
                         configured,
@@ -19410,6 +19826,9 @@
             }
 
             const isForExport = Boolean(opts && opts.forExport);
+            if (isForExport && window.isRenderCancelled) {
+                throw new Error('Render kullanıcı tarafından iptal edildi.');
+            }
             const reqPriority = (opts && opts.priority) || (isForExport ? 'high' : 'normal');
 
             // Aynı URL için eşzamanlı 3 farklı ölçüden istek gelirse tek ağ isteğinde birleştir (Soket & Proxy patlamasını önler)
@@ -38639,6 +39058,7 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
                 if (!dest) { btnDl.innerHTML = orig; btnDl.disabled = false; return; }
 
                 await window.StudioRenderGuard.runExclusive(`Kart: ${displayName}`, async () => {
+                    window.isRenderCancelled = false;
                     window.__pauseStageMediaForExport = true;
                     window.StudioRenderGuard.setTeamRenderStatus({ active: true, current: 1, total: 1, format: format.toUpperCase() });
                     try {
@@ -39744,6 +40164,7 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
 
                 // Yüksek çözünürlüklü görselleri yükle (Video renderda gizlenecek arka plan IMAGE katmanlarında ağır smartcrop & DOM resim yüklemesini atla!)
                 for (const key in exportGroups) {
+                    if (window.isRenderCancelled) throw new Error('Render kullanıcı tarafından iptal edildi.');
                     if (key.startsWith('__')) continue;
                     const g = exportGroups[key];
                     if (!g || g.type !== 'IMAGE') continue;
@@ -39751,15 +40172,17 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
                     if (forVideo) {
                         const normOrig = (typeof g.originalUrl === 'string' && window.normalizeMediaUrl) ? window.normalizeMediaUrl(g.originalUrl) : (g.originalUrl || '');
                         const normVal = (typeof g.value === 'string' && window.normalizeMediaUrl) ? window.normalizeMediaUrl(g.value) : (g.value || '');
-                        const targetHttp = (typeof normOrig === 'string' && /^https?:\/\//i.test(normOrig))
-                            ? normOrig
-                            : (typeof normVal === 'string' && /^https?:\/\//i.test(normVal) ? normVal : null);
-                        if (targetHttp) {
-                            g.originalUrl = targetHttp;
-                            const cachedB64 = (imageCache && imageCache[targetHttp]) || (window.__globalImageCache && window.__globalImageCache[targetHttp]) || null;
-                            if (cachedB64) g._exportInlineUrl = cachedB64;
-                        } else if (typeof g.value === 'string' && g.value.startsWith('data:')) {
+                        if (typeof g.value === 'string' && g.value.startsWith('data:image')) {
                             g._exportInlineUrl = g.value;
+                        } else {
+                            const targetHttp = (typeof normVal === 'string' && /^https?:\/\//i.test(normVal))
+                                ? normVal
+                                : (typeof normOrig === 'string' && /^https?:\/\//i.test(normOrig) ? normOrig : null);
+                            if (targetHttp) {
+                                g.originalUrl = targetHttp;
+                                const cachedB64 = (imageCache && imageCache[targetHttp]) || (window.__globalImageCache && window.__globalImageCache[targetHttp]) || null;
+                                if (cachedB64) g._exportInlineUrl = cachedB64;
+                            }
                         }
                         continue;
                     }
@@ -39781,41 +40204,40 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
                                 hiResSource = await blobToSafeImageDataUrl(localFile);
                             } catch (e) {}
                         }
+                    } else if (typeof g.value === 'string' && g.value.startsWith('data:image')) {
+                        hiResSource = g.value;
+                    } else if (typeof g.value === 'string' && g.value.startsWith('blob:')) {
+                        try {
+                            const bResp = await fetch(g.value);
+                            const bBlob = await bResp.blob();
+                            hiResSource = await blobToSafeImageDataUrl(bBlob);
+                        } catch (e) {}
                     } else {
                         const normOrig = (typeof g.originalUrl === 'string' && window.normalizeMediaUrl) ? window.normalizeMediaUrl(g.originalUrl) : (g.originalUrl || '');
                         const normVal = (typeof g.value === 'string' && window.normalizeMediaUrl) ? window.normalizeMediaUrl(g.value) : (g.value || '');
-                        const targetHttp = (typeof normOrig === 'string' && /^https?:\/\//i.test(normOrig))
-                            ? normOrig
-                            : (typeof normVal === 'string' && /^https?:\/\//i.test(normVal) ? normVal : null);
+                        const targetHttp = (typeof normVal === 'string' && /^https?:\/\//i.test(normVal))
+                            ? normVal
+                            : (typeof normOrig === 'string' && /^https?:\/\//i.test(normOrig) ? normOrig : null);
                         resolvedTargetHttp = targetHttp;
                         if (targetHttp && !window.isVideoResource(targetHttp)) {
                             g.originalUrl = targetHttp;
-                            try {
-                                hiResSource = await window.fetchImageAsBase64(targetHttp, imageCache, { forExport: true, priority: 'high' });
-                            } catch (e) {
-                                if (window.StageThumbPool && window.StageThumbPool.getExistingPreviewDataUrl) {
-                                    try { hiResSource = await window.StageThumbPool.getExistingPreviewDataUrl(targetHttp); } catch (e0) {}
-                                }
-                                if (!hiResSource && window.StageThumbPool && window.StageThumbPool.fetchRawImageBlob) {
-                                    try {
-                                        const rawBlob = await window.StageThumbPool.fetchRawImageBlob(targetHttp, { forExport: true, priority: 'high' });
-                                        if (rawBlob) hiResSource = await blobToSafeImageDataUrl(rawBlob);
-                                    } catch (e2) {}
+                            // 1) Anlık RAM / Önizleme Havuzu / Kalıcı Kasa (önizlemede çekilen görseli 0 ağla anında kullan!)
+                            hiResSource = (imageCache && typeof imageCache[targetHttp] === 'string' && imageCache[targetHttp].startsWith('data:image'))
+                                ? imageCache[targetHttp]
+                                : ((window.__globalImageCache && typeof window.__globalImageCache[targetHttp] === 'string' && window.__globalImageCache[targetHttp].startsWith('data:image'))
+                                    ? window.__globalImageCache[targetHttp]
+                                    : null);
+                            if (!hiResSource && window.StageThumbPool && window.StageThumbPool.getExistingPreviewDataUrl) {
+                                try { hiResSource = await window.StageThumbPool.getExistingPreviewDataUrl(targetHttp); } catch (e0) {}
+                            }
+                            if (!hiResSource) {
+                                try {
+                                    hiResSource = await window.fetchImageAsBase64(targetHttp, imageCache, { forExport: true, priority: 'high' });
+                                } catch (e) {
+                                    if (window.isRenderCancelled) throw e;
                                 }
                             }
-                        } else if (typeof g.value === 'string' && g.value.startsWith('data:image')) {
-                            hiResSource = g.value;
-                        } else if (typeof g.value === 'string' && g.value.startsWith('blob:')) {
-                            try {
-                                const bResp = await fetch(g.value);
-                                const bBlob = await bResp.blob();
-                                hiResSource = await blobToSafeImageDataUrl(bBlob);
-                            } catch (e) {}
                         }
-                    }
-
-                    if (!hiResSource && resolvedTargetHttp && window.StageThumbPool && window.StageThumbPool.getExistingPreviewDataUrl) {
-                        try { hiResSource = await window.StageThumbPool.getExistingPreviewDataUrl(resolvedTargetHttp); } catch (e) {}
                     }
 
                     if (!hiResSource && stageBlobFallback) {
@@ -39849,8 +40271,8 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
                         }
                     }
 
-                    // Son kurtarma: Devre kesicileri tazeleyip garantili JPEG/PNG dönüşümüyle 1 kez daha zorla çek!
-                    if (!hiResSource && resolvedTargetHttp && !window.isVideoResource(resolvedTargetHttp) && window.StudioProxyMesh) {
+                    // Tek hedefli son kurtarma: geçici soğumaları sıfırlayıp garantili JPEG/PNG dönüşümüyle 1 kez daha dene!
+                    if (!hiResSource && !window.isRenderCancelled && resolvedTargetHttp && !window.isVideoResource(resolvedTargetHttp) && window.StudioProxyMesh) {
                         try {
                             window.StudioProxyMesh.resetTransientCooldowns && window.StudioProxyMesh.resetTransientCooldowns();
                             const isPngLike = /\.(png|webp|gif|svg)(\?|$)/i.test(resolvedTargetHttp);
@@ -39858,6 +40280,7 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
                                 forExport: true,
                                 priority: 'high',
                                 skipVault: true,
+                                skipDedupe: true,
                                 maxW: 1600,
                                 quality: 88,
                                 forceOutput: isPngLike ? 'png' : 'jpg',
@@ -39867,6 +40290,8 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
                             if (rescueBlob) hiResSource = await blobToSafeImageDataUrl(rescueBlob);
                         } catch (rescueErr) {}
                     }
+
+                    if (window.isRenderCancelled) throw new Error('Render kullanıcı tarafından iptal edildi.');
 
                     // BEYAZ ÇIKTI KALKANI: CSV görseli hiçbir kaynaktan çekilemediyse sessizce beyaz JPG basmak yerine hatayı bildir ki otomatik yeniden denensin!
                     if (resolvedTargetHttp && !window.isVideoResource(resolvedTargetHttp) && (!hiResSource || !hiResSource.startsWith('data:image'))) {
@@ -39938,10 +40363,11 @@ if (node.opacity !== undefined) el.style.opacity = node.opacity;
 
         async function disposeLookaheadPrep(prepHandle) {
             if (!prepHandle || !prepHandle.promise) return;
-            try {
-                const res = await prepHandle.promise;
-                if (res && res.mat && typeof res.mat.cleanup === 'function') res.mat.cleanup();
-            } catch (e) {}
+            const cleanupTask = prepHandle.promise
+                .then(res => { if (res && res.mat && typeof res.mat.cleanup === 'function') res.mat.cleanup(); })
+                .catch(() => {});
+            // Asla yavaş/iptal edilmiş arka plan ön-hazırlığı yüzünden render iptalini veya döngüyü kilitleme!
+            await Promise.race([cleanupTask, new Promise(r => setTimeout(r, 350))]);
         }
 
         function buildBatchItemCheckpointKey(item, idx) {
@@ -43979,4 +44405,3 @@ const STUDIO_REMOTE_CONFIG = {
 </script>
 </body>
 </html>
-
